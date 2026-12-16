@@ -61,7 +61,8 @@ fn fixture(local: &str, edit: impl Fn(&Path)) -> Fx {
         ("meta-k/classes/base.bbclass", "addtask configure\n"),
         (
             "meta-k/classes/image.bbclass",
-            "PACKAGE_INSTALL = \"${IMAGE_INSTALL}\"\nPACKAGES = \"\"\nIMAGE_LINK_NAME ?= \"${PN}-${MACHINE}.rootfs\"\n",
+            // As in OE-core, python that is not run may write the link name.
+            "PACKAGE_INSTALL = \"${IMAGE_INSTALL}\"\nPACKAGES = \"\"\nIMAGE_LINK_NAME ?= \"${PN}-${MACHINE}.rootfs\"\npython () {\n    if unknown(d):\n        d.setVar(\"IMAGE_LINK_NAME\", \"x\")\n}\n",
         ),
         (
             "meta-k/recipes-x/x/files/CVE-2026-0001.patch",
@@ -249,7 +250,8 @@ async fn cves_with_the_report_of_a_build() {
             r#"{"version": "1", "package": [
                 {"name": "tool", "version": "1.0", "issue": [
                     {"id": "CVE-2026-0001", "status": "Unpatched", "scorev3": "9.8"},
-                    {"id": "CVE-2026-0009", "status": "Unpatched", "scorev3": "7.5"}]},
+                    {"id": "CVE-2026-0008", "status": "Unpatched", "scorev2": "0.0", "scorev3": "5.0"},
+                    {"id": "CVE-2026-0009", "status": "Unpatched", "scorev3": "7.5", "scorev4": "8.4", "detail": "version-in-range", "description": "Needs backporting (fixed from 2.6.0)"}]},
                 {"name": "lib", "version": "1.9", "issue": [
                     {"id": "CVE-2018-0001", "status": "Patched", "detail": "version-not-in-range"}]}]}"#,
         );
@@ -258,7 +260,7 @@ async fn cves_with_the_report_of_a_build() {
     // The patch was added after the report.
     assert!(
         rows(&out)[0].starts_with(
-            "tool | 1.0 | 2 | 2 | 1 | CVE-2026-0004 (vulnerable-investigating: asked), CVE-2026-0009 (v3 7.5)"
+            "tool | 1.0 | 3 | 2 | 1 | CVE-2026-0004 (vulnerable-investigating: asked), CVE-2026-0009 (8.4), CVE-2026-0008 (5)"
         ),
         "{out}"
     );
@@ -266,10 +268,35 @@ async fn cves_with_the_report_of_a_build() {
         rows(&out)[1].starts_with("lib | 2.0 | 0 | 3 | 0 | -"),
         "{out}"
     );
-    assert!(out.contains("3 recipes: 2 CVEs open, 5 patched"), "{out}");
+    assert!(out.contains("3 recipes: 3 CVEs open, 5 patched"), "{out}");
     assert!(out.contains("for 2 of 3 recipes"), "{out}");
     assert!(
         out.contains("warning: the report is of another version of: lib (1.9)"),
         "{out}"
     );
+    let out = review(&f, None, Some("CVE-2026-0009")).await.unwrap();
+    assert!(
+        rows(&out)[0].starts_with("tool | 1.0 | Unpatched | v4 8.4, v3 7.5, version-in-range, Needs backporting (fixed from 2.6.0)"),
+        "{out}"
+    );
+}
+
+#[tokio::test]
+async fn the_report_of_cve_check() {
+    // Other JSON files of the image are beside it, and newer.
+    let f = fixture("", |root| {
+        let dir = "build/tmp/deploy/images/box/demo-image-box.rootfs";
+        put(
+            root,
+            &format!("{dir}.json"),
+            r#"{"version": "1", "package": [{"name": "tool", "version": "1.0", "issue": [
+                {"id": "CVE-2026-0009", "status": "Unpatched", "scorev3": "7.5"}]}]}"#,
+        );
+        put(root, &format!("{dir}.testdata.json"), "{}");
+        put(root, &format!("{dir}.spdx.json"), "{}");
+    });
+    let out = review(&f, Some(Show::Cves), None).await.unwrap();
+    assert!(out.contains("for 1 of 3 recipes"), "{out}");
+    assert!(out.contains("CVE-2026-0009 (7.5)"), "{out}");
+    assert!(!out.contains("was not read"), "{out}");
 }

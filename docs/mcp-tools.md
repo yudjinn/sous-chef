@@ -2107,7 +2107,7 @@ next build would install. Reads what a build left (bitbake-semantics.md "Images"
   `INCOMPATIBLE_LICENSE_EXCEPTIONS`, as `do_rootfs` checks them with the image's values; a note the
   recipes with `LICENSE_FLAGS`. It is what the metadata says: no source is looked at.
 - `cves`: rows `recipe version open patched ignored "open ids" loc` for the same recipes, those with open
-  CVEs first. From the metadata: patches that name a CVE, `CVE_STATUS` (with `CVE_STATUS_GROUPS` and
+  CVEs first, and of a recipe those with the highest score first. From the metadata: patches that name a CVE, `CVE_STATUS` (with `CVE_STATUS_GROUPS` and
   `CVE_CHECK_STATUSMAP`) and `CVE_CHECK_IGNORE`, by the rules of the release (`recipe` `show=cve` has the
   details). From a build: the image's CVE report (`<image>.sbom-cve-check.yocto.json`, or
   `<image>.json` of `cve-check`), or else each recipe's. Where both name a CVE, the metadata counts, as a
@@ -2129,8 +2129,10 @@ no package of another recipe is missing from it. `update` over three months of O
 branch (254 commits): the 15 CVEs patched and the 3 with a status in `curl`, and the version and status
 changes of `openssl`, `util-linux` and `xz`, are those of the commit log, and `busybox`, which no commit
 touched, is not listed. `licenses` gives the recipe and licence of all 41 packages as the build's
-`license.manifest` has them; the numbers of `cves` are those of `recipe` `show=cve` for each recipe. The
-report of a build was only read from files written for the tests.
+`license.manifest` has them; the numbers of `cves` are those of `recipe` `show=cve` for each recipe. With the
+report of `sbom-cve-check` for `core-image-minimal` (24,819 CVEs of the kernel alone), the numbers of
+open, patched and ignored CVEs are those of the report for each recipe, but for one kernel CVE that only
+the metadata names.
 
 ```
 step	package	because	loc

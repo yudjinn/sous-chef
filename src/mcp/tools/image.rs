@@ -210,50 +210,63 @@ struct Manifest {
     shown: String,
 }
 
-/// The image's manifest: where the evaluated recipe says it is deployed, else the newest
-/// `<image>-<machine>*.manifest` under the build directory's `tmp*/deploy/images/<machine>`.
-fn manifest(ctx: &Ctx, ds: &DataStore, image: &str) -> Result<Manifest> {
+/// The file `<IMAGE_LINK_NAME><ending>` a build left in `DEPLOY_DIR_IMAGE`, and where it was
+/// looked for. The link name mostly depends on python that is not run, so without it: the newest
+/// `<image>-<machine>*<ending>` whose middle part `fits`.
+fn deployed(
+    ctx: &Ctx,
+    ds: &DataStore,
+    image: &str,
+    ending: &str,
+    fits: &dyn Fn(&str) -> bool,
+) -> (Option<PathBuf>, Vec<String>) {
     let mut tried = Vec::new();
-    let mut found: Option<PathBuf> = None;
     if let (Some(dir), Some(link)) = (
         certain(ds, "DEPLOY_DIR_IMAGE"),
         certain(ds, "IMAGE_LINK_NAME"),
     ) {
-        let p = PathBuf::from(dir).join(format!("{link}.manifest"));
+        let p = PathBuf::from(dir).join(format!("{link}{ending}"));
         tried.push(p.display().to_string());
-        found = p.is_file().then_some(p);
+        if p.is_file() {
+            return (Some(p), tried);
+        }
     }
-    if found.is_none()
-        && let (Some(build), Some(machine)) = (&ctx.workspace.build_dir, certain(ds, "MACHINE"))
-    {
-        let stem = format!("{image}-{machine}");
-        tried.push(format!(
-            "{}/tmp*/deploy/images/{machine}/{stem}*.manifest",
-            build.display()
-        ));
-        let mut hits: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
-        for tmp in std::fs::read_dir(build).into_iter().flatten().flatten() {
-            if !tmp.file_name().to_string_lossy().starts_with("tmp") {
-                continue;
-            }
-            let dir = tmp.path().join("deploy/images").join(&machine);
-            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let ours = name
-                    .strip_prefix(&stem)
-                    .is_some_and(|r| r.starts_with('.') || r.starts_with('-'));
-                if ours
-                    && name.ends_with(".manifest")
-                    && let Ok(m) = std::fs::metadata(e.path())
-                    && let Ok(at) = m.modified()
-                {
-                    hits.push((at, e.path()));
-                }
+    let (Some(build), Some(machine)) = (&ctx.workspace.build_dir, certain(ds, "MACHINE")) else {
+        return (None, tried);
+    };
+    let stem = format!("{image}-{machine}");
+    tried.push(format!(
+        "{}/tmp*/deploy/images/{machine}/{stem}*{ending}",
+        build.display()
+    ));
+    let mut hits: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    for tmp in std::fs::read_dir(build).into_iter().flatten().flatten() {
+        if !tmp.file_name().to_string_lossy().starts_with("tmp") {
+            continue;
+        }
+        let dir = tmp.path().join("deploy/images").join(&machine);
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let ours = name
+                .strip_prefix(&stem)
+                .and_then(|r| r.strip_suffix(ending))
+                .is_some_and(|r| (r.is_empty() || r.starts_with(['.', '-'])) && fits(r));
+            if ours
+                && let Ok(m) = std::fs::metadata(e.path())
+                && let Ok(at) = m.modified()
+            {
+                hits.push((at, e.path()));
             }
         }
-        hits.sort();
-        found = hits.pop().map(|(_, p)| p);
     }
+    hits.sort();
+    (hits.pop().map(|(_, p)| p), tried)
+}
+
+/// The image's manifest: where the evaluated recipe says it is deployed, else the newest
+/// `<image>-<machine>*.manifest` under the build directory's `tmp*/deploy/images/<machine>`.
+fn manifest(ctx: &Ctx, ds: &DataStore, image: &str) -> Result<Manifest> {
+    let (found, tried) = deployed(ctx, ds, image, ".manifest", &|_| true);
     let Some(path) = found else {
         return Err(Error::NotFound {
             what: format!(

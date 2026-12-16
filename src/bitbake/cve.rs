@@ -214,11 +214,22 @@ pub struct CheckIssue {
     /// `Patched`, `Unpatched`, `Ignored` (and `Unknown` on Wrynose).
     pub status: String,
     pub detail: Option<String>,
+    /// What `sbom-cve-check` adds: `Needs backporting (fixed from 2.6.0)`.
+    pub description: Option<String>,
     /// `scorev2`, `scorev3`, `scorev4` as written (a number or a string).
     pub scores: Vec<(String, String)>,
 }
 
 impl CheckIssue {
+    /// The score of the newest scheme that has one.
+    pub fn score(&self) -> Option<f64> {
+        ["scorev4", "scorev3", "scorev2"]
+            .iter()
+            .filter_map(|key| self.scores.iter().find(|(k, _)| k == key))
+            .filter_map(|(_, v)| v.parse().ok())
+            .find(|v| *v > 0.0)
+    }
+
     /// The scores for display, `v3 7.5, v2 5.0`, newest scheme first, without empty or zero
     /// ones; `-` when none.
     pub fn score_text(&self) -> String {
@@ -301,6 +312,10 @@ pub fn read_check_packages(text: &str) -> Result<Vec<CheckPackage>> {
                         id: i.get("id").map(json_text).unwrap_or_default(),
                         status: i.get("status").map(json_text).unwrap_or_default(),
                         detail: i.get("detail").map(json_text).filter(|d| !d.is_empty()),
+                        description: i
+                            .get("description")
+                            .map(json_text)
+                            .filter(|d| !d.is_empty()),
                         scores: ["scorev2", "scorev3", "scorev4"]
                             .iter()
                             .filter_map(|k| i.get(*k).map(|v| (k.to_string(), json_text(v))))

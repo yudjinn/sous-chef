@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::preview::{self, Place, Planner, list};
 use super::recipes::{self, Cve};
-use super::{Args, LIMIT, certain};
+use super::{Args, LIMIT, certain, deployed};
 use crate::bitbake::cve::{self, CheckPackage};
 use crate::error::{Error, Result};
 use crate::eval::supply::{By, for_the_target};
@@ -376,13 +376,19 @@ struct Known {
 }
 
 impl Known {
+    /// The report's score of a CVE.
+    fn score(&self, id: &str) -> Option<f64> {
+        let (p, _) = self.report.as_ref()?;
+        p.issues.iter().find(|i| i.id == id)?.score()
+    }
+
     /// Every CVE with its state, and what is said about it: the metadata's word goes before the
     /// report's, which may be older.
     fn all(&self) -> BTreeMap<String, (String, String)> {
         let mut out: BTreeMap<String, (String, String)> = BTreeMap::new();
         for i in self.report.iter().flat_map(|(p, _)| &p.issues) {
             let mut text = i.score_text();
-            if let Some(d) = &i.detail {
+            for d in i.detail.iter().chain(&i.description) {
                 text.push_str(&format!(", {d}"));
             }
             out.insert(i.id.clone(), (i.status.clone(), text));
@@ -425,7 +431,7 @@ pub(super) fn cves(
     let c = contents(ctx, index, ds, args, dir.as_deref(), notes)?;
     let ws = &ctx.workspace;
     let (rules, rules_note) = recipe::cve_rules(ws);
-    let whole = image_report(ctx, ds, notes);
+    let whole = image_report(ctx, ds, image, notes);
     let (found, failed) = recipes::each(
         ws,
         index,
@@ -492,9 +498,26 @@ pub(super) fn cves(
             match state.as_str() {
                 "Patched" => patched += 1,
                 "Ignored" => ignored += 1,
-                _ => open.push(format!("{id} ({text})")),
+                _ => open.push((k.score(id), id, text)),
             }
         }
+        // The worst first; what the metadata calls open before all, as somebody looked at it.
+        open.sort_by(|a, b| {
+            let rank = |s: &Option<f64>| s.unwrap_or(0.0);
+            k.declared
+                .contains_key(b.1)
+                .cmp(&k.declared.contains_key(a.1))
+                .then(rank(&b.0).total_cmp(&rank(&a.0)))
+                .then(a.1.cmp(b.1))
+        });
+        let open: Vec<String> = open
+            .into_iter()
+            .map(|(score, id, text)| match score {
+                _ if k.declared.contains_key(id) => format!("{id} ({text})"),
+                Some(s) => format!("{id} ({s})"),
+                None => id.clone(),
+            })
+            .collect();
         *total.entry("open").or_default() += open.len();
         *total.entry("patched").or_default() += patched;
         *total.entry("ignored").or_default() += ignored;
@@ -607,12 +630,16 @@ pub(super) fn cves(
 fn image_report(
     ctx: &Ctx,
     ds: &DataStore,
+    image: &str,
     notes: &mut Vec<String>,
 ) -> Option<(Vec<CheckPackage>, String)> {
-    let dir = certain(ds, "DEPLOY_DIR_IMAGE")?;
-    let link = certain(ds, "IMAGE_LINK_NAME")?;
-    for ext in ["sbom-cve-check.yocto.json", "json"] {
-        let p = PathBuf::from(format!("{dir}/{link}.{ext}"));
+    // `<image>.json` is the report of `cve-check`; `<image>.testdata.json` and others are not.
+    let link = |middle: &str| matches!(middle, "" | ".rootfs");
+    let newest = [
+        deployed(ctx, ds, image, ".sbom-cve-check.yocto.json", &|_| true).0,
+        deployed(ctx, ds, image, ".json", &link).0,
+    ];
+    for p in newest.into_iter().flatten() {
         let Some(text) = ctx
             .workspace
             .confine(&p)
