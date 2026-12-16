@@ -122,7 +122,7 @@ pub const COMMANDS: &[ToolCommand] = &[
     command(
         "image",
         &["image", "package"],
-        "Show what a built image holds, why a package is in it, or what changed between builds",
+        "Show what an image holds or would hold, why a package is in it, or what changed between builds",
     ),
     command(
         "pkgdata",

@@ -33,6 +33,9 @@ change tool arguments, output formats and configuration keys.
   Compiled by `timber-core`.
 - Comprehensions that use the name `d` for their own variable (`'ti/%s' % d for d in ...`, the
   `KERNEL_DEVICETREE` of beaglebone-yocto) are evaluated.
+- `image --show preview`: what a build of the image would install, without building it, against the
+  last image; `--add` tries a package. A recipe that is not built has its possible libraries listed as
+  `perhaps`.
 - docs/commands.md: every command with examples.
 - `layers` names the layers on disk that are not enabled.
 

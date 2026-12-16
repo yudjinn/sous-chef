@@ -51,6 +51,18 @@ pub enum Found {
     Nothing,
 }
 
+/// The recipes (`PN`, sorted) that provide a name, and how that is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum By {
+    /// They name it.
+    Name(Vec<String>),
+    /// A `PACKAGES_DYNAMIC` pattern matches: the package may not exist.
+    Pattern(Vec<String>),
+    /// What they provide depends on python.
+    Perhaps(Vec<String>),
+    Nothing,
+}
+
 #[derive(Debug, Default)]
 struct Names {
     exact: HashMap<String, Vec<usize>>,
@@ -393,6 +405,60 @@ impl Supply {
         out
     }
 
+    /// The recipes that provide a package or runtime name, as `getRuntimeProviders` finds them:
+    /// `PACKAGES` and `RPROVIDES` first, else `PACKAGES_DYNAMIC`.
+    pub fn runtime_providers(&self, name: &str) -> By {
+        self.by(&self.run, name)
+    }
+
+    /// The recipes that provide a word of `DEPENDS`.
+    pub fn build_providers(&self, name: &str) -> By {
+        self.by(&self.build, name)
+    }
+
+    fn by(&self, names: &Names, name: &str) -> By {
+        let pns = |at: Vec<usize>| -> Vec<String> {
+            let mut out: Vec<String> = at
+                .into_iter()
+                .filter_map(|i| self.recipes.get(i))
+                .filter(|r| r.skip.is_none() && r.license_flags.is_none())
+                .map(|r| r.pn.clone())
+                .collect();
+            out.sort();
+            out.dedup();
+            out
+        };
+        let matching = |list: &[(Regex, usize)]| -> Vec<usize> {
+            list.iter()
+                .filter(|(r, _)| r.is_match(name))
+                .map(|(_, at)| *at)
+                .collect()
+        };
+        let exact = pns(names.exact.get(name).cloned().unwrap_or_default());
+        if !exact.is_empty() {
+            return By::Name(exact);
+        }
+        let dynamic = pns(matching(&names.patterns));
+        if !dynamic.is_empty() {
+            return By::Pattern(dynamic);
+        }
+        let mut maybe = names.maybe.get(name).cloned().unwrap_or_default();
+        maybe.extend(matching(&names.unsure));
+        let maybe = pns(maybe);
+        if maybe.is_empty() {
+            By::Nothing
+        } else {
+            By::Perhaps(maybe)
+        }
+    }
+
+    /// Whether a recipe of this name is there and not skipped.
+    pub fn has_recipe(&self, pn: &str) -> bool {
+        self.recipes
+            .iter()
+            .any(|r| r.pn == pn && r.skip.is_none() && r.license_flags.is_none())
+    }
+
     /// The names recipes need that `pattern` (`PACKAGES_DYNAMIC`) matches.
     pub fn needed_like(&self, pattern: &str) -> Vec<String> {
         let Ok(r) = Regex::new(&format!("^(?:{})", pattern.replace('+', r"\+"))) else {
@@ -569,6 +635,21 @@ fn one(
 /// the selected `PACKAGECONFIG` options add to them (`base.bbclass`, anonymous python that is not
 /// run). Words that are not known are left out.
 pub fn needs(ds: &DataStore) -> Vec<Need> {
+    let packages = ds.value("PACKAGES").map(|v| v.text).unwrap_or_default();
+    let packages = words::known_words(&packages);
+    needs_of(ds, &packages, true, true)
+}
+
+/// What one package of the recipe needs at run time.
+pub fn package_needs(ds: &DataStore, package: &str) -> Vec<Need> {
+    let main = ds.value("PN").is_some_and(|v| v.text == package);
+    let mut out = needs_of(ds, &[package], main, false);
+    out.retain(|n| n.runtime);
+    out
+}
+
+/// `options`: also what the selected `PACKAGECONFIG` options need (`RDEPENDS:${PN}`).
+fn needs_of(ds: &DataStore, packages: &[&str], options: bool, build: bool) -> Vec<Need> {
     let mut out: Vec<Need> = Vec::new();
     let mut add = |var: &str, option: Option<&str>, text: &str, certain: bool| {
         let filter = if certain { None } else { ds.var_filter(var) };
@@ -600,10 +681,9 @@ pub fn needs(ds: &DataStore) -> Vec<Need> {
             }
         }
     };
-    let packages = ds.value("PACKAGES").map(|v| v.text).unwrap_or_default();
-    let packages = words::known_words(&packages);
     let names = ["DEPENDS", "RDEPENDS", "RRECOMMENDS"]
         .into_iter()
+        .filter(|n| build || *n != "DEPENDS")
         .map(str::to_string)
         .chain(
             packages
@@ -613,6 +693,7 @@ pub fn needs(ds: &DataStore) -> Vec<Need> {
     // First, so that a name is reported at its option.
     let selected = ds
         .value("PACKAGECONFIG")
+        .filter(|_| options)
         .map(|v| v.text)
         .unwrap_or_default();
     for option in words::known_words(&selected) {

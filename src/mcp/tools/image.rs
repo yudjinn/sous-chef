@@ -1,5 +1,5 @@
-//! Tool `image`: what is in a built image, why a package is there, and what changed since
-//! the build before. See docs/mcp-tools.md and bitbake-semantics.md ("Images").
+//! Tool `image`: what is in a built image, why a package is there, what changed since the
+//! build before, and what the next build would install ([`preview`]). See docs/mcp-tools.md and bitbake-semantics.md ("Images").
 //!
 //! Reads what a build left and never builds: the image's manifest
 //! (`${DEPLOY_DIR_IMAGE}/${IMAGE_LINK_NAME}.manifest`, one `<package> <arch> <version>` line
@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
+
+mod preview;
 
 use super::{pkgdata as pkgdata_tool, recipe};
 use crate::bitbake::logs;
@@ -51,6 +53,9 @@ pub enum Show {
     Why,
     /// Packages added, removed or resized between two builds (needs buildhistory).
     Changes,
+    /// What a build would install now, against the last image if there is one. With `package`:
+    /// why that one.
+    Preview,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -59,8 +64,11 @@ pub struct Args {
     pub image: String,
     /// Default `contents`; `why` if `package` is given.
     pub show: Option<Show>,
-    /// For `why`: a package name.
+    /// For `why` and `preview`: a package name.
     pub package: Option<String>,
+    /// For `preview`: packages to add to `IMAGE_INSTALL`, as a trial.
+    #[serde(default)]
+    pub add: Vec<String>,
     /// For `changes`: buildhistory revision (default: the build before `to`).
     pub from: Option<String>,
     /// For `changes`: default the last build.
@@ -74,7 +82,9 @@ pub struct Args {
 pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
     let image = args.image.trim().to_string();
     logs::check_name("image", &image)?;
-    let show = args.show.unwrap_or(if args.package.is_some() {
+    let show = args.show.unwrap_or(if !args.add.is_empty() {
+        Show::Preview
+    } else if args.package.is_some() {
         Show::Why
     } else {
         Show::Contents
@@ -97,6 +107,10 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
     let mut notes: Vec<String> = Vec::new();
     let mut t = if show == Show::Changes {
         changes(ctx, &ds, &image, &args, full, &mut notes)?
+    } else if show == Show::Preview {
+        let value = ds.value("PKGDATA_DIR");
+        let dir = pkgdata_tool::locate(ctx, certain(&ds, "MACHINE"), value, &mut notes).await?;
+        preview::run(ctx, &index, &ds, &image, &args, dir, full, &mut notes)?
     } else {
         let machine = certain(&ds, "MACHINE");
         let value = ds.value("PKGDATA_DIR");
@@ -473,21 +487,12 @@ fn roots(ds: &DataStore) -> (Vec<(String, Reason)>, bool) {
             out.push((w.to_string(), Reason::Asked { var, loc, optional }));
         }
     };
-    let features_used = ds
-        .history("PACKAGE_INSTALL")
-        .iter()
-        .any(|(op, st)| *st == OpStatus::Applied && op.value.contains("FEATURE_INSTALL"));
+    let features_used = uses_features(ds);
     // Not through PACKAGE_INSTALL's own text alone: FEATURE_INSTALL is python.
     add("PACKAGE_INSTALL", false, None);
     add("LINGUAS_INSTALL", false, None);
     if features_used {
-        for f in ds
-            .value("IMAGE_FEATURES")
-            .map(|v| v.text)
-            .unwrap_or_default()
-            .split_whitespace()
-            .filter(|w| plain(w))
-        {
+        for f in &features(ds) {
             let var = format!("FEATURE_PACKAGES_{f}");
             let optional = ds
                 .flag(&var, "optional")
@@ -507,6 +512,32 @@ fn roots(ds: &DataStore) -> (Vec<(String, Reason)>, bool) {
             .is_some_and(|v| v.unevaluated_python || !v.unresolved.is_empty());
     }
     (out, uncertain)
+}
+
+/// Whether `PACKAGE_INSTALL` is the class's own, with the packages of the features.
+fn uses_features(ds: &DataStore) -> bool {
+    ds.history("PACKAGE_INSTALL")
+        .iter()
+        .any(|(op, st)| *st == OpStatus::Applied && op.value.contains("FEATURE_INSTALL"))
+}
+
+/// The words of `IMAGE_FEATURES` that are in effect: the anonymous python of `image.bbclass`
+/// takes out those another feature replaces (`IMAGE_FEATURES_REPLACES_<f>`).
+fn features(ds: &DataStore) -> Vec<String> {
+    let words = |name: &str| -> Vec<String> {
+        ds.value(name)
+            .map(|v| v.text.split_whitespace().map(str::to_string).collect())
+            .unwrap_or_default()
+    };
+    let all: Vec<String> = words("IMAGE_FEATURES")
+        .into_iter()
+        .filter(|w| plain(w))
+        .collect();
+    let replaced: BTreeSet<String> = all
+        .iter()
+        .flat_map(|f| words(&format!("IMAGE_FEATURES_REPLACES_{f}")))
+        .collect();
+    all.into_iter().filter(|f| !replaced.contains(f)).collect()
 }
 
 /// A package or feature name, not a piece of unexpanded text.

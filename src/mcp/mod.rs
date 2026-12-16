@@ -659,7 +659,7 @@ pub static TOOLS: &[ToolEntry] = &[
     tool!(
         image,
         Deferred,
-        "A built image's packages by size, why a package is in it, or what changed between two builds (buildhistory)."
+        "An image's packages by size, why one is in it, what changed between builds, or a preview of the next build."
     ),
     tool!(
         impact,

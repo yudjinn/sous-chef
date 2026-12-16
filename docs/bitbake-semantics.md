@@ -3887,6 +3887,18 @@ What the `image` tool relies on (OE-core Wrynose `1dc4b90`).
   (runtime names after `runtime_mapping_rename`, shared-library dependencies added), which is
   what the package data records. Complementary packages (`IMAGE_INSTALL_COMPLEMENTARY`) are
   matched by glob after that and depend on nothing that names them.
+- **Features.** The anonymous python of `image.bbclass` takes the words of
+  `IMAGE_FEATURES_REPLACES_<f>` out of `IMAGE_FEATURES` for each feature `f`.
+- **What is recorded and what is written.** Of 5,038 packages of 97 recipes (the build of
+  `core-image-minimal`, qemux86-64), every `RDEPENDS` and `RRECOMMENDS` the evaluated recipes name is in
+  the package data. The package data has more: with a version, the packages of shared libraries; without
+  one, what classes add (`update-rc.d`, the provider of `update-alternatives`), and for `-dev`, `-dbg` and
+  split packages the packages of the same kind. Nothing is added to a package group, which has no files.
+- **After installing** (`lib/oe/rootfs.py`, `lib/oe/package_manager`). Complementary packages are asked for
+  with their `RDEPENDS` only; a pattern is tried with the package's name, its name in the recipe and
+  the recipe's. `run-postinsts` is removed when no script waits for the first boot: `dnf` removes
+  what only it needed too, `opkg` and `apt` do not. With `read-only-rootfs` (not with
+  `read-only-rootfs-delayed-postinsts`) the packages of `ROOTFS_RO_UNNEEDED` are removed.
 - **Over time.** `classes/buildhistory.bbclass` writes, in
   `${BUILDHISTORY_DIR}/images/${MACHINE_ARCH}/${TCLIBC}/${IMAGE_BASENAME}`,
   `installed-package-sizes.txt` (`<n>\tKiB\t<package>`, `PKGSIZE` rounded to KiB by

@@ -21,6 +21,7 @@ left-out lines, and some columns and notes are dropped.
 | create a recipe, bbappend, layer or class | [`scaffold`](#scaffold) |
 | configure the kernel | [`kconfig`](#kconfig) |
 | know what is in a device tree, and who set it | [`devicetree`](#devicetree) |
+| see what an image will hold before I build it | [`image --show preview`](#image) |
 | look into a finished build | [`image`](#image), [`pkgdata`](#pkgdata) |
 | know why a build failed, or ran again | [`log`](#log), [`sigs`](#sigs), [`slice`](#slice) |
 | see what sous-chef found, or run it as a server | [`status`](#status), [`index`](#index), [`serve`](#serve), [`hook`](#hook) |
@@ -422,6 +423,26 @@ added   nano                   -           470        +470
 added   libncursesw5           -           206        +206
 ...
 ```
+
+`--show preview` gives what a build would install now, without building: the differences from the last
+image, or the whole list if there is none. `--add` tries a package without changing a file, and a package
+name shows why that one would be there.
+
+```console
+$ sous-chef image core-image-minimal --add openssh
+change   package   bytes    recipe   because
+add      openssh   -        openssh  trial
+add      openssh-scp   -    openssh  RDEPENDS of openssh
+...
+perhaps  libssl3   1064792  openssl  DEPENDS of openssh
+...
+note: not built yet, so their size and the libraries they link to are not known: openssh; ...
+
+$ sous-chef image core-image-minimal libz1 --show preview
+```
+
+Libraries and sizes come from the last build of each recipe. `perhaps` is a library that a recipe not
+built yet may link to.
 
 ### `pkgdata`
 

@@ -2033,14 +2033,15 @@ note: loc is the recipe's FILES:<package> assignment (evaluated for the default 
 ```
 
 ### `image`
-What is in a built image, why a package is there, and what changed since the build before.
-Reads what a build left (bitbake-semantics.md "Images"); never builds.
+What is in a built image, why a package is there, what changed since the build before, and what the
+next build would install. Reads what a build left (bitbake-semantics.md "Images"); never builds.
 
 | Arg | Type | Notes |
 |---|---|---|
 | `image` | string | the image recipe, evaluated for the default machine and distro |
-| `show` | `"contents"` \| `"why"` \| `"changes"` | default `contents`, or `why` when `package` is given |
-| `package` | string? | `why`: a runtime or recipe-space package name, or a name an installed package provides |
+| `show` | `"contents"` \| `"why"` \| `"changes"` \| `"preview"` | default `contents`, `why` when `package` is given, `preview` when `add` is |
+| `add` | string[] | `preview`: packages to add, as if in `IMAGE_INSTALL` |
+| `package` | string? | `why`, and `preview` for the chain of that one: a runtime or recipe-space package name, or a name an installed package provides |
 | `from`, `to` | string? | `changes`: buildhistory revisions; default the last two commits that changed this image's package sizes |
 
 - `contents`: the packages of the image's manifest, largest first (`PKGSIZE`, bytes), with the
@@ -2055,6 +2056,23 @@ Reads what a build left (bitbake-semantics.md "Images"); never builds.
 - `changes`: packages added, removed, grown or shrunk (KiB), largest change first, the totals
   and the root file system's size. Needs `INHERIT += "buildhistory"` in the builds compared.
 
+- `preview`: what a build would install from the metadata as it is now. Rows `change package bytes
+  recipe because`: against the last image `add`, `remove` and `update` (the recipe's version is another
+  one; the reason says which), unchanged packages only counted; without an image every package, `in`.
+  The dependencies are those of the evaluated recipes, and besides them those the last build of the
+  recipe recorded (the packages of shared libraries, what classes add); for a package group only the
+  recipe's. `perhaps`: a library package of a recipe that one not built yet has in its `DEPENDS`, what
+  that needs, or a package whose name depends on python. Applied too: features with
+  `IMAGE_FEATURES_REPLACES_*`, complementary packages and locales (`COMPLEMENTARY_GLOB`,
+  `IMAGE_LINGUAS`), `PACKAGE_EXCLUDE`, `BAD_RECOMMENDATIONS`, `NO_RECOMMENDATIONS`, `run-postinsts` and
+  `ROOTFS_RO_UNNEEDED`. Warnings: a name nothing provides. With `package`: the chain, as `why` gives it
+  for a built image.
+
+  Not known: a dependency the last build recorded that no statement names counts until the recipe is
+  built again, also when the change since would drop it; sizes are of the last build; what
+  `ROOTFS_POSTPROCESS_COMMAND` does. It evaluates every recipe once to find who provides what: about
+  6 s with OE-core and meta-openembedded.
+
 A package no chain reaches is reported as `not reached from the image's variables`, not
 explained: complementary packages (`dev-pkgs`), locales, and a provider the package manager
 chose leave no edge.
@@ -2063,7 +2081,9 @@ Checked 2026-12-16 on two real builds of `core-image-minimal` (Wrynose, qemux86-
 the second with `IMAGE_INSTALL:append = " nano"`): the 41 packages are the manifest's, every size
 agrees with buildhistory's, every dependency given as a reason is in BitBake's `depends.dot` (one
 there under the name the package provides), and `changes` lists the four packages and the sizes
-buildhistory's own diff has.
+buildhistory's own diff has. `preview` gives exactly the 41 packages and their 31,561,980 bytes for the
+second and the 37 of the first. With the package data of one of its 28 recipes taken away, each in turn,
+no package of another recipe is missing from it.
 
 ```
 step	package	because	loc
