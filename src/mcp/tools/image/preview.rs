@@ -26,6 +26,7 @@ use crate::mcp::Ctx;
 use crate::mcp::tools::recipe;
 use crate::render::Table;
 use crate::types::Loc;
+use crate::workspace::Workspace;
 
 /// Names listed in one note.
 const NAMES: usize = 12;
@@ -36,15 +37,15 @@ const NOT_COMPLEMENTED: &str =
 
 /// A package that would be installed.
 #[derive(Debug, Clone)]
-struct Planned {
+pub(super) struct Planned {
     /// Its name in the recipe, and the recipe.
     package: String,
-    pn: String,
+    pub pn: String,
     /// `None`: not built, so nothing recorded.
     data: Option<Package>,
-    why: Reason,
+    pub why: Reason,
     /// Not certain: a library a recipe that is not built may link to, or what that needs.
-    perhaps: bool,
+    pub perhaps: bool,
 }
 
 impl Planned {
@@ -63,15 +64,14 @@ enum Is {
     Nothing,
 }
 
-struct Planner<'a> {
-    ctx: &'a Ctx,
-    index: &'a Index,
-    supply: Supply,
-    config: DataStore,
+pub(super) struct Planner<'a> {
+    place: Place<'a>,
+    pub supply: Supply,
+    pub config: DataStore,
     data: Option<PkgData<'a>>,
     stores: HashMap<String, Option<DataStore>>,
     known: HashMap<String, Is>,
-    plan: BTreeMap<String, Planned>,
+    pub plan: BTreeMap<String, Planned>,
     /// Every reason, by package.
     reasons: BTreeMap<String, Vec<Reason>>,
     queue: VecDeque<String>,
@@ -80,12 +80,24 @@ struct Planner<'a> {
     no_recommendations: bool,
     /// Only `RDEPENDS` count (complementary packages).
     hard_only: bool,
-    nothing: BTreeMap<String, String>,
+    /// Names nothing provides, with what needs them.
+    pub nothing: BTreeMap<String, String>,
     not_made: BTreeMap<String, String>,
     left_out: BTreeMap<String, String>,
     /// Names several recipes provide, with the one taken.
     chosen: BTreeMap<String, String>,
     unknown_words: BTreeSet<String>,
+    /// Why the image may ask for more.
+    doubt: Option<String>,
+}
+
+/// The workspace a plan is made for, and the package data of the build directory.
+#[derive(Clone, Copy)]
+pub(super) struct Place<'a> {
+    pub ws: &'a Workspace,
+    pub index: &'a Index,
+    pub data: Option<&'a Path>,
+    pub confine: &'a dyn Fn(&Path) -> Result<PathBuf>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -99,21 +111,59 @@ pub(super) fn run(
     full: bool,
     notes: &mut Vec<String>,
 ) -> Result<Table> {
-    for a in &args.add {
+    let confine = |p: &Path| ctx.workspace.confine(p);
+    let place = Place {
+        ws: &ctx.workspace,
+        index,
+        data: dir.as_deref(),
+        confine: &confine,
+    };
+    let mut p = plan(place, ds, &args.add, notes)?;
+    let old = match manifest(ctx, ds, image) {
+        Ok(m) => Some(m),
+        Err(Error::NotFound { .. }) => None,
+        Err(e) => return Err(e),
+    };
+    let t = match args
+        .package
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(name) => p.why(name, image, notes)?,
+        None => p.table(ctx, old.as_ref(), image, full, notes)?,
+    };
+    if let Some(cause) = p.doubt.clone() {
+        notes.push(format!(
+            "note: the image may ask for other packages too: uncertain: {cause}"
+        ));
+    }
+    p.remarks(notes);
+    Ok(t)
+}
+
+/// What a build of the image `ds` would install. `add`: packages to add to it.
+pub(super) fn plan<'a>(
+    place: Place<'a>,
+    ds: &DataStore,
+    add: &[String],
+    notes: &mut Vec<String>,
+) -> Result<Planner<'a>> {
+    for a in add {
         logs::check_name("package", a.trim())?;
     }
-    let confine = |p: &Path| ctx.workspace.confine(p);
     let words = |name: &str| -> BTreeSet<String> {
         ds.value(name)
             .map(|v| v.text.split_whitespace().map(str::to_string).collect())
             .unwrap_or_default()
     };
     let mut p = Planner {
-        ctx,
-        index,
-        supply: Supply::collect(index, &ctx.workspace, None)?,
-        config: eval::evaluate(index, &ctx.workspace, &Target::default())?,
-        data: dir.map(|d| PkgData::new(d, &confine)),
+        place,
+        supply: Supply::collect(place.index, place.ws, None)?,
+        config: eval::evaluate(place.index, place.ws, &Target::default())?,
+        data: place
+            .data
+            .map(|d| PkgData::new(d.to_path_buf(), place.confine)),
         stores: HashMap::new(),
         known: HashMap::new(),
         plan: BTreeMap::new(),
@@ -128,9 +178,10 @@ pub(super) fn run(
         left_out: BTreeMap::new(),
         chosen: BTreeMap::new(),
         unknown_words: BTreeSet::new(),
+        doubt: None,
     };
     let (mut asked, uncertain) = roots(ds);
-    asked.extend(args.add.iter().map(|a| {
+    asked.extend(add.iter().map(|a| {
         (
             a.trim().to_string(),
             Reason::Asked {
@@ -152,41 +203,23 @@ pub(super) fn run(
     }
     p.read_only(ds, &features, notes);
     p.libraries(notes);
-
-    let old = match manifest(ctx, ds, image) {
-        Ok(m) => Some(m),
-        Err(Error::NotFound { .. }) => None,
-        Err(e) => return Err(e),
-    };
-    let t = match args
-        .package
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(name) => p.why(name, image, notes)?,
-        None => p.table(old.as_ref(), image, full, notes)?,
-    };
-    if let Some(cause) = uncertain.then(|| doubt(ctx, ds)).flatten() {
-        notes.push(format!(
-            "note: the image may ask for other packages too: uncertain: {cause}"
-        ));
+    if uncertain {
+        p.doubt = doubt(place.ws, ds);
     }
-    p.remarks(notes);
-    Ok(t)
+    Ok(p)
 }
 
 impl Planner<'_> {
     fn store(&mut self, pn: &str) -> Option<&DataStore> {
         if !self.stores.contains_key(pn) {
-            let ds = recipe::resolve_selected_variant(self.index, &self.ctx.workspace, pn, None)
+            let ds = recipe::resolve_selected_variant(self.place.index, self.place.ws, pn, None)
                 .ok()
                 .and_then(|(row, _, v)| {
                     let target = Target {
                         recipe: Some(recipe::eval_label(&row, v.as_ref())),
                         ..Target::default()
                     };
-                    eval::evaluate(self.index, &self.ctx.workspace, &target).ok()
+                    eval::evaluate(self.place.index, self.place.ws, &target).ok()
                 });
             self.stores.insert(pn.to_string(), ds);
         }
@@ -678,6 +711,7 @@ impl Planner<'_> {
 
     fn table(
         &mut self,
+        ctx: &Ctx,
         old: Option<&super::Manifest>,
         image: &str,
         full: bool,
@@ -782,7 +816,7 @@ impl Planner<'_> {
         }
         if rows.len() > shown {
             let text: Vec<String> = rows.iter().map(|r| r.2.join("\t")).collect();
-            let h = self.ctx.handles.put(
+            let h = ctx.handles.put(
                 HandleKind::Text,
                 &format!("preview of {image}"),
                 text.join("\n").as_bytes(),
@@ -960,13 +994,13 @@ impl Planner<'_> {
 
 /// Why what the image asks for is not certain, the python of `image.bbclass` that
 /// [`super::features`] stands for left out.
-fn doubt(ctx: &Ctx, ds: &DataStore) -> Option<String> {
+fn doubt(ws: &Workspace, ds: &DataStore) -> Option<String> {
     let known: Vec<String> = ds
         .replay()
         .anonymous
         .iter()
         .filter(|a| a.loc.path.ends_with("image.bbclass"))
-        .filter(|a| source(ctx, &a.loc).is_some_and(|s| s.contains("IMAGE_FEATURES_REPLACES_")))
+        .filter(|a| source(ws, &a.loc).is_some_and(|s| s.contains("IMAGE_FEATURES_REPLACES_")))
         .map(|a| format!("anonymous python at {} may write IMAGE_FEATURES", a.loc))
         .collect();
     let read: &[&str] = if super::uses_features(ds) {
@@ -980,8 +1014,8 @@ fn doubt(ctx: &Ctx, ds: &DataStore) -> Option<String> {
 }
 
 /// The lines a location names.
-fn source(ctx: &Ctx, loc: &Loc) -> Option<String> {
-    let path = ctx.workspace.confine(&ctx.workspace.abs_path(loc)?).ok()?;
+fn source(ws: &Workspace, loc: &Loc) -> Option<String> {
+    let path = ws.confine(&ws.abs_path(loc)?).ok()?;
     let text = std::fs::read_to_string(path).ok()?;
     let (start, end) = (loc.lines.start as usize, loc.lines.end as usize);
     let lines: Vec<&str> = text
@@ -1016,14 +1050,14 @@ fn beside(package: &str) -> bool {
 }
 
 /// A word of `DEPENDS` that is a recipe for the target, not a tool or the toolchain.
-fn for_the_target(name: &str) -> bool {
+pub(super) fn for_the_target(name: &str) -> bool {
     !(name.starts_with("virtual/")
         || name.starts_with("nativesdk-")
         || name.ends_with("-native")
         || name.contains("-cross"))
 }
 
-fn list(all: &[String]) -> String {
+pub(super) fn list(all: &[String]) -> String {
     let mut out = all
         .iter()
         .take(NAMES)

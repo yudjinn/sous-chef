@@ -22,6 +22,7 @@ left-out lines, and some columns and notes are dropped.
 | configure the kernel | [`kconfig`](#kconfig) |
 | know what is in a device tree, and who set it | [`devicetree`](#devicetree) |
 | see what an image will hold before I build it | [`image --show preview`](#image) |
+| see what updating a layer does to my image | [`image --update LAYER=REV`](#image) |
 | look into a finished build | [`image`](#image), [`pkgdata`](#pkgdata) |
 | know why a build failed, or ran again | [`log`](#log), [`sigs`](#sigs), [`slice`](#slice) |
 | see what sous-chef found, or run it as a server | [`status`](#status), [`index`](#index), [`serve`](#serve), [`hook`](#hook) |
@@ -439,6 +440,24 @@ perhaps  libssl3   1064792  openssl  DEPENDS of openssh
 note: not built yet, so their size and the libraries they link to are not known: openssh; ...
 
 $ sous-chef image core-image-minimal libz1 --show preview
+```
+
+`--update LAYER=REV` gives what moving a layer to another git revision does to the image: packages, recipe
+versions, CVEs that are patched now, licences, and what would stop the build. Fetch first; nothing is
+checked out. For an update you have already made, give `LAYER=OLD..NEW`.
+
+```console
+$ git -C ../openembedded-core fetch
+$ sous-chef image core-image-minimal --update openembedded-core=origin/wrynose
+recipe              change   detail                              loc
+linux-yocto         version  6.18.48+git -> 6.18.59+git          meta:recipes-kernel/linux/linux-yocto_6.18.bb
+openssl             version  3.5.8 -> 3.5.9                      meta:recipes-connectivity/openssl/openssl_3.5.9.bb
+util-linux          cve      patched: CVE-2026-78408, CVE-2026-78410  ...
+expat (build only)  version  2.7.5 -> 2.8.3                      ...
+...
+core-image-minimal: 41 packages -> 41; 5 of its recipes change, and ...
+
+$ sous-chef image core-image-minimal --update meta=HEAD~20..HEAD
 ```
 
 Libraries and sizes come from the last build of each recipe. `perhaps` is a library that a recipe not

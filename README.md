@@ -59,6 +59,8 @@ It needs no build environment for lookups; it uses BitBake only when asked to ru
 - **What is in an image, and why.** A built image's packages by size, the chain of statements
   that brings a package in, and what changed between two builds; and before a build, what it would
   install, add or drop, also for a package you only try (`image`, `image --show preview`).
+- **What a layer update does to your image.** Versions, newly patched CVEs, licences and packages,
+  and what would stop the build, before you check it out (`image --update`).
 - **What a change does, before it is made.** The final values that differ with an edit, or
   between a branch and its base, for the recipes it reaches; also as Markdown for a pull
   request (`impact`).
@@ -447,7 +449,7 @@ workspace").
 | `sous-chef compare RECIPE [NAME] [--machines A,B] [--distros A,B] [--mcs A,B]` | What differs between configurations; `-` as RECIPE is the global configuration |
 | `sous-chef search QUERY [--mode MODE] [--in-layer L]`, `sous-chef item LOC`, `sous-chef class NAME`, `sous-chef layers [--show VIEW]` | Find and read metadata; classes; layers |
 | `sous-chef scaffold KIND [NAME] [--in-layer L] [--option KEY=VALUE]... [--write]` | Creates a recipe, bbappend, layer, class or `.inc` split, or with `where` says where a change belongs; shows the files only, unless `--write`. The options are those of the `scaffold` tool; a list or a map is given as JSON |
-| `sous-chef image IMAGE [PACKAGE] [--show preview [--add P]] [--show changes [--from REV] [--to REV]]`, `sous-chef pkgdata [PATH] [--package P] [--recipe PN]` | From a build: an image's packages, why PACKAGE is in it, what changed between builds; who ships a file, a package's facts |
+| `sous-chef image IMAGE [PACKAGE] [--show preview [--add P]] [--update LAYER=REV] [--show changes [--from REV] [--to REV]]`, `sous-chef pkgdata [PATH] [--package P] [--recipe PN]` | From a build: an image's packages, why PACKAGE is in it, what changed between builds, what a layer update would change; who ships a file, a package's facts |
 | `sous-chef kconfig [OPTION] [--recipe PN] [--show unmet] [--machine M]` | The kernel's configuration fragments in merge order; with OPTION (`CONFIG_USB_ACM`), what sets it and why it is or is not in the built `.config` |
 | `sous-chef devicetree [NODE] [--tree T] [--recipe PN] [--machine M]` | The device trees a machine builds; with `--tree`, its files; with NODE (a path, label, alias or `compatible`), every statement that sets it |
 | `sous-chef log [RECIPE] [TASK]`, `sous-chef sigs RECIPE TASK`, `sous-chef slice HANDLE`, `sous-chef status` | A failed task's first error; why a task ran again; more of a stored output; what sous-chef found |

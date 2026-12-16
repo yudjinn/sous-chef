@@ -21,6 +21,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 mod preview;
+mod update;
 
 use super::{pkgdata as pkgdata_tool, recipe};
 use crate::bitbake::logs;
@@ -30,7 +31,7 @@ use crate::eval::{self, DataStore, OpStatus, Target};
 use crate::gitcmd;
 use crate::handles::HandleKind;
 use crate::index::Index;
-use crate::mcp::Ctx;
+use crate::mcp::{Ctx, progress};
 use crate::render::{self, Format, Table};
 
 /// Rows shown before the rest goes under a handle.
@@ -56,6 +57,9 @@ pub enum Show {
     /// What a build would install now, against the last image if there is one. With `package`:
     /// why that one.
     Preview,
+    /// What moving layers to other revisions (`update`) does to the image: its recipes and
+    /// packages, fixed CVEs, and what would stop the build.
+    Update,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -69,6 +73,10 @@ pub struct Args {
     /// For `preview`: packages to add to `IMAGE_INSTALL`, as a trial.
     #[serde(default)]
     pub add: Vec<String>,
+    /// For `update`: `layer=REV`, or `layer=OLD..NEW` for an update already made. The
+    /// layer's whole git repository moves; nothing is fetched.
+    #[serde(default)]
+    pub update: Vec<String>,
     /// For `changes`: buildhistory revision (default: the build before `to`).
     pub from: Option<String>,
     /// For `changes`: default the last build.
@@ -82,7 +90,9 @@ pub struct Args {
 pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
     let image = args.image.trim().to_string();
     logs::check_name("image", &image)?;
-    let show = args.show.unwrap_or(if !args.add.is_empty() {
+    let show = args.show.unwrap_or(if !args.update.is_empty() {
+        Show::Update
+    } else if !args.add.is_empty() {
         Show::Preview
     } else if args.package.is_some() {
         Show::Why
@@ -107,10 +117,16 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
     let mut notes: Vec<String> = Vec::new();
     let mut t = if show == Show::Changes {
         changes(ctx, &ds, &image, &args, full, &mut notes)?
-    } else if show == Show::Preview {
+    } else if matches!(show, Show::Preview | Show::Update) {
         let value = ds.value("PKGDATA_DIR");
         let dir = pkgdata_tool::locate(ctx, certain(&ds, "MACHINE"), value, &mut notes).await?;
-        preview::run(ctx, &index, &ds, &image, &args, dir, full, &mut notes)?
+        if show == Show::Update {
+            progress::blocking(|| {
+                update::run(ctx, &index, &ds, &image, &args, dir, full, &mut notes)
+            })?
+        } else {
+            preview::run(ctx, &index, &ds, &image, &args, dir, full, &mut notes)?
+        }
     } else {
         let machine = certain(&ds, "MACHINE");
         let value = ds.value("PKGDATA_DIR");

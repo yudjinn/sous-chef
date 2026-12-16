@@ -1240,9 +1240,11 @@ mod views {
     /// counted in `outside` and not probed.
     fn find(ws: &Workspace, sp: &SearchPath, rel: &str, outside: &mut usize) -> Found {
         let probe = |p: &Path, outside: &mut usize| -> Option<Found> {
-            match ws.confine(p) {
-                Ok(c) if c.is_dir() => Some(Found::Dir(p.to_path_buf())),
-                Ok(c) if c.exists() => Some(Found::File(p.to_path_buf())),
+            // Values write a layer's path as `BBLAYERS` does.
+            let p = ws.real_path(p);
+            match ws.confine(&p) {
+                Ok(c) if c.is_dir() => Some(Found::Dir(p)),
+                Ok(c) if c.exists() => Some(Found::File(p)),
                 Ok(_) => None,
                 Err(_) => {
                     *outside += 1;

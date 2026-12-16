@@ -2039,8 +2039,9 @@ next build would install. Reads what a build left (bitbake-semantics.md "Images"
 | Arg | Type | Notes |
 |---|---|---|
 | `image` | string | the image recipe, evaluated for the default machine and distro |
-| `show` | `"contents"` \| `"why"` \| `"changes"` \| `"preview"` | default `contents`, `why` when `package` is given, `preview` when `add` is |
-| `add` | string[] | `preview`: packages to add, as if in `IMAGE_INSTALL` |
+| `show` | `"contents"` \| `"why"` \| `"changes"` \| `"preview"` \| `"update"` | default `contents`, `why` when `package` is given, `preview` when `add` is, `update` when `update` is |
+| `add` | string[] | `preview` and `update`: packages to add, as if in `IMAGE_INSTALL` |
+| `update` | string[] | `update`: `layer=REV`, or `layer=OLD..NEW` for an update already made; a layer's name or its repository's directory name |
 | `package` | string? | `why`, and `preview` for the chain of that one: a runtime or recipe-space package name, or a name an installed package provides |
 | `from`, `to` | string? | `changes`: buildhistory revisions; default the last two commits that changed this image's package sizes |
 
@@ -2073,6 +2074,31 @@ next build would install. Reads what a build left (bitbake-semantics.md "Images"
   `ROOTFS_POSTPROCESS_COMMAND` does. It evaluates every recipe once to find who provides what: about
   6 s with OE-core and meta-openembedded.
 
+- `update`: what moving layers to other git revisions does to the image. The whole repository of each
+  named layer moves, as a checkout would move it; nothing is checked out or fetched, and the other layers
+  stay. Both sides are previews as above, then every recipe of the image, and every one reached from
+  those through `DEPENDS`, is evaluated on both and compared. Rows `recipe change detail loc`:
+
+  | change | detail |
+  |---|---|
+  | `package added`, `package removed`, `package moved` | with the reason, or the recipe that made it before |
+  | `version`, `source` | `PV`; the `SRCREV` when only that changed |
+  | `cve` | `patched`: a patch of the recipe names it now (its file name, or a `CVE:` line); `status set`: a new or other `CVE_STATUS`; `patch gone` |
+  | `license`, `PACKAGECONFIG` | not for `&` written as `AND`, or terms in another order |
+  | `bbappend` | one that applies to another version now |
+
+  Recipes that are only used to build the image are marked `(build only)`, with `version`, `source` and
+  `cve` alone. Warnings come first in the notes: a name nothing provides (`RDEPENDS`, `DEPENDS`), a
+  bbappend that matches no recipe any more, layers whose `LAYERSERIES_COMPAT` does not name the new
+  release, a layer that is gone, a recipe BitBake would skip, another `BB_MIN_VERSION`. Notes: commits
+  of yours the revision does not have, uncommitted changes, recipes that changed in other ways
+  (`impact` shows every value).
+
+  Not known: which CVEs a new upstream version fixes, as the metadata does not say it (a CVE whose patch
+  went with a new version is usually fixed in it, and is listed as `patch gone with the new version`);
+  what BitBake itself would do if it moves too. A revision with the `layer.conf` format of end of
+  October 2026 (`LAYERNAME`) is refused. About 15 s with OE-core and meta-openembedded.
+
 A package no chain reaches is reported as `not reached from the image's variables`, not
 explained: complementary packages (`dev-pkgs`), locales, and a provider the package manager
 chose leave no edge.
@@ -2083,7 +2109,10 @@ agrees with buildhistory's, every dependency given as a reason is in BitBake's `
 there under the name the package provides), and `changes` lists the four packages and the sizes
 buildhistory's own diff has. `preview` gives exactly the 41 packages and their 31,561,980 bytes for the
 second and the 37 of the first. With the package data of one of its 28 recipes taken away, each in turn,
-no package of another recipe is missing from it.
+no package of another recipe is missing from it. `update` over three months of OE-core's `wrynose`
+branch (254 commits): the 15 CVEs patched and the 3 with a status in `curl`, and the version and status
+changes of `openssl`, `util-linux` and `xz`, are those of the commit log, and `busybox`, which no commit
+touched, is not listed.
 
 ```
 step	package	because	loc

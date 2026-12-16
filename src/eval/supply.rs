@@ -11,7 +11,7 @@
 //! [`Supply::collect`] evaluates them all, on several threads. What python decides is kept as
 //! not known: such a name is [`Found::Unsure`], never [`Found::Nothing`].
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use regex::Regex;
@@ -81,6 +81,8 @@ struct Recipe {
     pn: String,
     skip: Option<String>,
     license_flags: Option<String>,
+    /// The words of `DEPENDS`.
+    build: Vec<String>,
 }
 
 /// One name a recipe depends on.
@@ -329,6 +331,12 @@ impl Supply {
             pn: g.pn,
             skip: g.skip,
             license_flags: g.license_flags,
+            build: g
+                .needs
+                .iter()
+                .filter(|n| !n.runtime)
+                .map(|n| n.name.clone())
+                .collect(),
         });
         for n in g.needs.into_iter().filter(|n| n.or.is_none()) {
             self.users.entry((n.runtime, n.name)).or_default().push(at);
@@ -450,6 +458,45 @@ impl Supply {
         } else {
             By::Perhaps(maybe)
         }
+    }
+
+    /// The recipes a build of `start` needs built, itself included: through `DEPENDS`, with the
+    /// recipe `choose` takes when several provide a name. Then the names nothing provides, with
+    /// a recipe that asks for each.
+    pub fn build_closure(
+        &self,
+        start: impl IntoIterator<Item = String>,
+        choose: impl Fn(&str, &[String]) -> Option<String>,
+    ) -> (BTreeSet<String>, BTreeMap<String, String>) {
+        let mut missing = BTreeMap::new();
+        let mut needs: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+        for r in self.recipes.iter().filter(|r| r.skip.is_none()) {
+            needs
+                .entry(&r.pn)
+                .or_default()
+                .extend(r.build.iter().map(String::as_str));
+        }
+        let mut out = BTreeSet::new();
+        let mut queue: Vec<String> = start.into_iter().collect();
+        while let Some(pn) = queue.pop() {
+            if !out.insert(pn.clone()) {
+                continue;
+            }
+            for name in needs.get(pn.as_str()).into_iter().flatten() {
+                let by = match self.build_providers(name) {
+                    By::Name(p) | By::Pattern(p) => p,
+                    By::Perhaps(_) => continue,
+                    By::Nothing => {
+                        missing
+                            .entry(name.to_string())
+                            .or_insert_with(|| pn.clone());
+                        continue;
+                    }
+                };
+                queue.extend(choose(name, &by).filter(|p| !out.contains(p)));
+            }
+        }
+        (out, missing)
     }
 
     /// Whether a recipe of this name is there and not skipped.

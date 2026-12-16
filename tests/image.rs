@@ -118,6 +118,7 @@ fn args(show: Option<Show>, package: Option<&str>) -> Args {
         show,
         package: package.map(str::to_string),
         add: Vec::new(),
+        update: Vec::new(),
         from: None,
         to: None,
         budget_tokens: Some(3000),

@@ -36,6 +36,9 @@ change tool arguments, output formats and configuration keys.
 - `image --show preview`: what a build of the image would install, without building it, against the
   last image; `--add` tries a package. A recipe that is not built has its possible libraries listed as
   `perhaps`.
+- `image --update LAYER=REV`: what moving a layer to another git revision does to an image, without a
+  checkout: packages, versions, newly patched CVEs, licences, `PACKAGECONFIG`, and what would stop the
+  build (names nothing provides, bbappends that match nothing, `LAYERSERIES_COMPAT`).
 - docs/commands.md: every command with examples.
 - `layers` names the layers on disk that are not enabled.
 

@@ -1036,7 +1036,7 @@ fn revisions(
     Ok(out)
 }
 
-fn no_revision(rev: &str, layer: &str) -> Error {
+pub(super) fn no_revision(rev: &str, layer: &str) -> Error {
     Error::Invalid {
         msg: format!(
             "revision {rev:?} is not a commit with a common history in the repository of {layer} (nothing is fetched; a shallow clone may lack it)"
@@ -1044,7 +1044,7 @@ fn no_revision(rev: &str, layer: &str) -> Error {
     }
 }
 
-fn commit_of(dir: &Path, rev: &str) -> Option<String> {
+pub(super) fn commit_of(dir: &Path, rev: &str) -> Option<String> {
     let spec = format!("{rev}^{{commit}}");
     let out = gitcmd::git_text(
         dir,
@@ -1065,8 +1065,36 @@ fn merge_base(dir: &Path, a: &str, b: &str) -> Option<String> {
     Some(out.trim().to_string()).filter(|h| h.len() >= 40)
 }
 
-/// Adds what turns the working tree under `root` into `commit`.
+/// Adds what turns the working tree under `root` into `commit`; metadata git does not track is
+/// taken out.
 fn at_commit(root: &Path, commit: &str, out: &mut Edits) -> Result<()> {
+    tracked_at(root, commit, out)?;
+    let untracked = gitcmd::git(
+        root,
+        &[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ".",
+        ],
+    )
+    .ok_or_else(|| Error::Invalid {
+        msg: format!("git ls-files failed in {}", root.display()),
+    })?;
+    for p in gitcmd::nul_fields(&untracked) {
+        // Relative to the directory git ran in, unlike the paths of `diff`.
+        let path = root.join(p);
+        if FileKind::from_path(&path).is_some() {
+            out.insert(path, Content::Absent);
+        }
+    }
+    Ok(())
+}
+
+/// Adds what a checkout of `commit` changes under `root`: the files git tracks.
+pub(super) fn tracked_at(root: &Path, commit: &str, out: &mut Edits) -> Result<()> {
     let git_failed = |what: &str| Error::Invalid {
         msg: format!("git {what} failed in {}", root.display()),
     };
@@ -1124,25 +1152,6 @@ fn at_commit(root: &Path, commit: &str, out: &mut Edits) -> Result<()> {
             Content::File(bytes)
         };
         out.insert(path, content);
-    }
-    let untracked = gitcmd::git(
-        root,
-        &[
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-            ".",
-        ],
-    )
-    .ok_or_else(|| git_failed("ls-files"))?;
-    for p in gitcmd::nul_fields(&untracked) {
-        // Relative to the directory git ran in, unlike the paths of `diff`.
-        let path = root.join(p);
-        if FileKind::from_path(&path).is_some() {
-            out.insert(path, Content::Absent);
-        }
     }
     Ok(())
 }
