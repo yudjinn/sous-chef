@@ -51,6 +51,11 @@ fn group_len(s: &str) -> usize {
     s.len()
 }
 
+/// Whether `word` is one `${...}` group and nothing else.
+pub fn is_reference(word: &str) -> bool {
+    word.starts_with("${") && group_len(word) == word.len()
+}
+
 /// Splits `s` at every character for which `sep` is true, outside `${...}` groups. Empty
 /// pieces are kept (as Python's `str.split(":")` keeps them).
 pub fn split_outside(s: &str, sep: impl Fn(char) -> bool) -> Vec<&str> {
@@ -215,6 +220,35 @@ pub fn known_words(s: &str) -> Vec<&str> {
         .into_iter()
         .filter(|w| !is_unevaluated(w))
         .collect()
+}
+
+/// Dependency words with version constraints (`foo (>= 1.0)`) dropped. An unevaluated
+/// `${@...}` (or undefined `${VAR}`) is one word, kept whole; the caller
+/// shows it as what it is and never resolves it.
+pub fn dep_words(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    for w in words(text) {
+        if is_unevaluated(w) {
+            if depth == 0 {
+                out.push(w.to_string());
+            } else if w.ends_with(')') {
+                // `(>= ${PV})`
+                depth -= 1;
+            }
+            continue;
+        }
+        if w.starts_with('(') {
+            depth += 1;
+        }
+        if depth == 0 && !w.contains('(') && !w.contains(')') {
+            out.push(w.to_string());
+        }
+        if w.ends_with(')') && depth > 0 {
+            depth -= 1;
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -45,6 +45,7 @@ src/
     overrides.rs       finalisation
     replay.rs          file order
     providers.rs       PROVIDES / PREFERRED_PROVIDER / PREFERRED_VERSION selection
+    supply.rs          what all recipes provide and need, for names nothing provides (`impact`)
     overlay.rs         files replaced in memory for one evaluation (the .inc split)
     license.rs         OE-core license expressions, for the INCOMPATIBLE_LICENSE note
   bitbake/

@@ -20,6 +20,8 @@ change tool arguments, output formats and configuration keys.
   pipe goes the tab-separated text as before.
 - Shell completion with the workspace's recipes, variables, machines, distros, classes and layers:
   `source <(COMPLETE=bash sous-chef)`, or `zsh`, `fish`, `elvish`, `powershell`.
+- `impact` warns of what would stop the build: a new dependency nothing provides (`zlib-native`
+  needing `busybox-native`), or only a skipped recipe; a removed recipe or package others still need.
 - `impact` tool and `sous-chef impact`: the final values a change changes, for edits that are not
   written or for the work since a git revision; `--format markdown` for a pull request.
 - `kconfig` tool and command: the configuration fragments a kernel (or BusyBox, U-Boot) merges, in

@@ -24,9 +24,10 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::compare;
+use super::{compare, deps};
 use crate::diff::validate_revision;
 use crate::error::{Error, Result};
+use crate::eval::supply::{self, Found, Need, Supply};
 use crate::eval::variant::ClassExtend;
 use crate::eval::{self, DataStore, OpStatus, Target};
 use crate::gitcmd;
@@ -369,6 +370,7 @@ pub fn compute(ctx: &Ctx, index: &Index, args: &Args, max: usize) -> Result<Impa
         }
     }
 
+    let mut asked: BTreeMap<String, Asked> = BTreeMap::new();
     // ---- the recipes ----
     let total = recipes.len();
     let mut changed_recipes: BTreeSet<&String> = BTreeSet::new();
@@ -400,6 +402,20 @@ pub fn compute(ctx: &Ctx, index: &Index, args: &Args, max: usize) -> Result<Impa
                 };
                 let mut rows: Vec<(String, String, String)> = Vec::new();
                 let (a, b) = (before.evaluate(&target)?, after.evaluate(&target)?);
+                asked
+                    .entry(label(m))
+                    .or_default()
+                    .add(&name, a.as_ref(), b.as_ref());
+                if let (Some(da), Some(db)) = (&a, &b) {
+                    let change = match (supply::skip_reason(da), supply::skip_reason(db)) {
+                        (None, Some(why)) => Some(format!("BitBake now skips it: {why}")),
+                        (Some(why), None) => Some(format!("no longer skipped ({why})")),
+                        _ => None,
+                    };
+                    if let Some(change) = change {
+                        rows.push(("(recipe)".into(), change, file(db)));
+                    }
+                }
                 match (&a, &b) {
                     (None, None) => {
                         if variant {
@@ -473,6 +489,30 @@ pub fn compute(ctx: &Ctx, index: &Index, args: &Args, max: usize) -> Result<Impa
             },
         })
         .collect();
+
+    // ---- what is needed and not there ----
+    let mut found: Vec<(String, Vec<String>)> = Vec::new();
+    for m in &machines {
+        for line in asked
+            .remove(&label(m))
+            .unwrap_or_default()
+            .check(&after, m.as_deref())?
+        {
+            match found.iter_mut().find(|(l, _)| *l == line) {
+                Some((_, on)) => on.push(label(m)),
+                None => found.push((line, vec![label(m)])),
+            }
+        }
+    }
+    // Warnings before notes.
+    found.sort_by_key(|(line, _)| !line.starts_with("warning"));
+    for (line, on) in found {
+        out.notes.push(if on.len() == machines.len() {
+            line
+        } else {
+            format!("{line} ({})", on.join(", "))
+        });
+    }
 
     // ---- the notes ----
     let evaluated = total.min(max);
@@ -579,6 +619,188 @@ pub fn compute(ctx: &Ctx, index: &Index, args: &Args, max: usize) -> Result<Impa
         out.notes.push("note: (uncertain): the value depends on python that was not evaluated or an unresolved name, so BitBake's may differ otherwise".into());
     }
     Ok(out)
+}
+
+/// What the change makes the evaluated recipes need, and what they no longer provide, on one
+/// machine.
+#[derive(Default)]
+struct Asked {
+    needs: Vec<(String, Need, String)>,
+    /// Those of the recipes that are `BBCLASSEXTEND` variants.
+    variants: BTreeSet<String>,
+    lost: BTreeMap<(bool, String), String>,
+    patterns: Vec<(String, String)>,
+}
+
+impl Asked {
+    fn add(&mut self, recipe: &str, a: Option<&DataStore>, b: Option<&DataStore>) {
+        if let Some(a) = a {
+            let (names, patterns) = supply::gives(a).lost(b.map(supply::gives).as_ref());
+            for n in names {
+                self.lost.entry(n).or_insert_with(|| recipe.to_string());
+            }
+            self.patterns
+                .extend(patterns.into_iter().map(|p| (p, recipe.to_string())));
+        }
+        let Some(b) = b.filter(|b| supply::skip_reason(b).is_none()) else {
+            return;
+        };
+        if b.replay().variant.is_some() {
+            self.variants.insert(recipe.to_string());
+        }
+        let old = a
+            .filter(|a| supply::skip_reason(a).is_none())
+            .map(supply::needs)
+            .unwrap_or_default();
+        for n in supply::needs(b) {
+            if old
+                .iter()
+                .any(|o| o.name == n.name && o.runtime == n.runtime)
+            {
+                continue;
+            }
+            let loc = match &n.option {
+                Some(o) => deps::flag_source(b, "PACKAGECONFIG", o),
+                None => deps::word_source(b, &n.var, &n.written).or_else(|| {
+                    let w = n.written.trim_end_matches("-native");
+                    deps::word_source(b, &n.var, w.trim_start_matches("nativesdk-"))
+                }),
+            };
+            let var = match &n.option {
+                Some(o) => format!("PACKAGECONFIG[{o}]"),
+                None => n.var.clone(),
+            };
+            let at = match loc {
+                Some(l) => format!("{var} at {l}"),
+                None => var,
+            };
+            self.needs.push((recipe.to_string(), n, at));
+        }
+    }
+
+    /// The warnings and notes, against what `after` provides.
+    fn check(self, after: &Side<'_>, machine: Option<&str>) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        if self.needs.is_empty() && self.lost.is_empty() && self.patterns.is_empty() {
+            return Ok(out);
+        }
+        // Most names are found where they are expected; only what is not is looked for in every
+        // recipe.
+        let (index, ws) = (after.index(), after.ws());
+        let all: Vec<&Need> = self.needs.iter().map(|(_, n, _)| n).collect();
+        let near = Supply::near(index, ws, machine, &all)?;
+        let open: Vec<&(String, Need, String)> = self
+            .needs
+            .iter()
+            .filter(|(_, n, _)| near.need(n) != Found::Yes)
+            .collect();
+        if open.is_empty() && self.lost.is_empty() && self.patterns.is_empty() {
+            return Ok(out);
+        }
+        let supply = Supply::collect(index, ws, machine)?;
+        let mut missing = 0usize;
+        let mut nothing: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for (recipe, n, at) in &open {
+            let either = match &n.or {
+                Some(or) => format!("{} or {or}", n.name),
+                None => n.name.clone(),
+            };
+            let name = &n.name;
+            let what = if n.runtime { "RPROVIDES" } else { "PROVIDES" };
+            let line = match supply.need(n) {
+                Found::Yes => continue,
+                Found::Nothing => {
+                    // Said for the recipe; its variants' names fail with it.
+                    let key = (at.as_str(), n.written.as_str());
+                    if !self.variants.contains(recipe) {
+                        nothing.insert(key);
+                    } else if nothing.contains(&key) {
+                        continue;
+                    }
+                    let hint = if !n.runtime && supply.run(name) == Found::Yes {
+                        "; it is a package, and DEPENDS takes the names recipes provide"
+                    } else if n.runtime && supply.build(name) == Found::Yes {
+                        "; a recipe provides that name for DEPENDS, but no package has it"
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "warning: nothing provides {either}, which {recipe} now needs ({at}): BitBake stops with \"Nothing {what}\"{hint}"
+                    )
+                }
+                Found::Skipped { recipe: by, why } => format!(
+                    "warning: {either}, which {recipe} now needs ({at}), comes only from {by}, which BitBake skips: {why}"
+                ),
+                Found::Restricted { recipe: by, flags } => format!(
+                    "warning: {either}, which {recipe} now needs ({at}), comes from {by}, which has LICENSE_FLAGS = \"{flags}\": BitBake skips it unless LICENSE_FLAGS_ACCEPTED accepts that"
+                ),
+                Found::Unsure { recipe: by } => format!(
+                    "note: whether anything provides {either}, which {recipe} now needs ({at}), is not known: nothing does for certain, and what {by} provides depends on python"
+                ),
+            };
+            missing += 1;
+            if missing <= MAX_LISTED {
+                out.push(line);
+            }
+        }
+        if missing > MAX_LISTED {
+            out.push(format!(
+                "warning: {} more new dependencies are not provided for certain",
+                missing - MAX_LISTED
+            ));
+        }
+        let mut lost = self.lost;
+        for (pattern, by) in self.patterns {
+            for name in supply.needed_like(&pattern) {
+                lost.entry((true, name)).or_insert_with(|| by.clone());
+            }
+        }
+        let mut gone = 0usize;
+        for ((runtime, name), by) in lost {
+            let found = if runtime {
+                supply.run(&name)
+            } else {
+                supply.build(&name)
+            };
+            let why = match found {
+                Found::Nothing => String::new(),
+                Found::Skipped { why, .. } => format!(" (skipped: {why})"),
+                _ => continue,
+            };
+            let users = supply.users(runtime, &name);
+            if users.is_empty() {
+                continue;
+            }
+            gone += 1;
+            if gone <= MAX_LISTED {
+                let set: BTreeSet<String> = users.iter().cloned().collect();
+                out.push(format!(
+                    "warning: {by} no longer provides {name}{why}, nor does anything else, and {} still {}: {}",
+                    plural(users.len(), "recipe"),
+                    match (runtime, users.len()) {
+                        (true, 1) => "needs it at run time",
+                        (true, _) => "need it at run time",
+                        (false, 1) => "needs it to build",
+                        (false, _) => "need it to build",
+                    },
+                    listed(&set)
+                ));
+            }
+        }
+        if gone > MAX_LISTED {
+            out.push(format!(
+                "warning: {} more names recipes need are no longer provided",
+                gone - MAX_LISTED
+            ));
+        }
+        if missing + gone > 0 && !supply.failed.is_empty() {
+            out.push(format!(
+                "note: {} could not be evaluated, so what is provided there is not known",
+                plural(supply.failed.len(), "recipe")
+            ));
+        }
+        Ok(out)
+    }
 }
 
 #[derive(Default)]

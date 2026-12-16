@@ -284,7 +284,8 @@ runs them with `scripts/differential.sh` and the steps in
 ## What a pull request changes
 
 `sous-chef impact` evaluates the recipes a pull request reaches before and after it and
-prints the values that differ ([mcp-tools.md](mcp-tools.md), `impact`). As a job summary:
+prints the values that differ, and warns of dependencies that nothing provides
+([mcp-tools.md](mcp-tools.md), `impact`). As a job summary:
 
 ```yaml
       - uses: actions/checkout@v4

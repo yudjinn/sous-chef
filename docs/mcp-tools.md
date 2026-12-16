@@ -2102,9 +2102,33 @@ so, and `recipes` asks for them.
 indexed and evaluated (`src/shadow.rs`), so a new bbappend, a new version, `BBMASK` and a layer
 priority count as they would. On OE-core with meta-openembedded that takes about 2 s a call.
 Each recipe's `BBCLASSEXTEND` variants (`zlib-native`, `nativesdk-zlib`) are evaluated with it;
-a change that is the same as the recipe's is listed once, for the recipe. Whether a dependency a
-change adds exists is not checked. Not seen: `conf/bblayers.conf` changes (refused), the order of
-tasks, the contents of patches and other files that are not metadata.
+a change that is the same as the recipe's is listed once, for the recipe. Not seen:
+`conf/bblayers.conf` changes (refused), the order of tasks, the contents of patches and other files
+that are not metadata.
+
+**What would stop the build.** Each name the evaluated recipes and variants newly need (`DEPENDS`,
+`RDEPENDS`, `RRECOMMENDS`, the fields of selected `PACKAGECONFIG` options) is looked up in what the
+changed workspace provides, as BitBake does (`PROVIDES`, `PACKAGES`, `RPROVIDES`, `PACKAGES_DYNAMIC`,
+`ASSUME_PROVIDED`, and the variants of `BBCLASSEXTEND`). A `warning:` line says:
+
+- that nothing provides it, with the statement; and when it is a package's name in `DEPENDS`, that;
+- that only a recipe BitBake skips provides it, and why it is skipped, or that the recipe has
+  `LICENSE_FLAGS` nothing in `LICENSE_FLAGS_ACCEPTED` looks like;
+- that the change takes away a name (a recipe or package removed, a recipe now skipped) that nothing
+  else provides and other recipes still need.
+
+A `note:` says when that is not known because a list depends on python. A recipe the change makes
+BitBake skip has a row `(recipe)	BitBake now skips it: <why>`. Names found at once cost nothing more;
+otherwise every recipe is evaluated (5 s for 5,800 recipes and variants on 16 threads).
+
+```
+warning: nothing provides busybox-native, which zlib-native now needs (DEPENDS at meta:recipes-core/zlib/zlib_1.3.2.bb:53): BitBake stops with "Nothing PROVIDES"
+```
+
+Checked 2026-12-16 against BitBake's parse cache (OE-core and meta-openembedded Wrynose): of the 13,626
+names recipes there depend on and something provides, 13,002 were found, 624 were "not known", none was
+called missing (`tests/supply_live.rs`). Not seen: names in task flags (`do_x[depends]`), a recipe skipped
+by its own python, recipes that a changed configuration reaches without naming them.
 
 ```
 recipe	variable	change	loc	machines

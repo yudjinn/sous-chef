@@ -565,6 +565,24 @@ pub fn class_names_like(index: &Index, q: &str, limit: usize) -> Result<Vec<Stri
 
 // ---- recipes ----
 
+/// Every recipe file BitBake collects, by layer row id and path.
+pub fn all_recipes(index: &Index) -> Result<Vec<RecipeRow>> {
+    let sql = format!(
+        "SELECT {FILE_COLS} FROM {FILE_FROM} WHERE f.kind = 'bb' AND f.not_collected IS NULL \
+         ORDER BY l.id, f.path"
+    );
+    Ok(collect(index, &sql, &[], |r| file_row(r, 0))?
+        .into_iter()
+        .filter_map(|f| {
+            Some(RecipeRow {
+                pn: f.pn.clone()?,
+                pv: f.pv.clone()?,
+                file: f,
+            })
+        })
+        .collect())
+}
+
 /// Every recipe file whose `PN` is `name`: all versions, all layers. Ordered by layer
 /// priority (highest first), then version (highest first), then layer and path (as
 /// strings, [`resolve::py_str_cmp`]). Files BitBake does not collect ([`not_collected`])

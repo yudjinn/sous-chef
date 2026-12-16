@@ -450,3 +450,110 @@ async fn a_layer_listed_through_a_symlink_shows_no_false_change() {
     assert_eq!(rows.len(), 1, "{out}");
     assert!(!out.contains("souschef"), "{out}");
 }
+
+fn warnings(out: &str) -> Vec<&str> {
+    out.lines().filter(|l| l.starts_with("warning: ")).collect()
+}
+
+const LIBFOO: &str = "meta-core:recipes-core/libfoo/libfoo_2.0.bb";
+
+#[tokio::test]
+async fn a_new_dependency_nothing_provides_is_reported() {
+    let f = fx(|_| {});
+    let out = run(
+        &f,
+        edits(vec![append(
+            APP,
+            "DEPENDS += \"libfoo-dev hello nosuch\"\nRDEPENDS:${PN} += \"hello libfoo-dev nopackage\"\n\
+             PACKAGECONFIG = \"x\"\nPACKAGECONFIG[x] = \"--x,,libx\"",
+        )]),
+    )
+    .await
+    .unwrap();
+    let w = warnings(&out);
+    assert_eq!(w.len(), 4, "{out}");
+    assert!(
+        w[0].starts_with("warning: nothing provides libx, which app now needs (PACKAGECONFIG[x] at meta-mine:recipes-app/app/app_0.1.bb:"),
+        "{out}"
+    );
+    assert!(
+        w[1].contains("libfoo-dev, which app now needs (DEPENDS at ")
+            && w[1].contains("it is a package, and DEPENDS takes the names recipes provide"),
+        "{out}"
+    );
+    assert!(w[2].contains("nothing provides nosuch,"), "{out}");
+    assert!(
+        w[3].contains("nothing provides nopackage, which app now needs (RDEPENDS:app at ")
+            && w[3].ends_with("\"Nothing RPROVIDES\""),
+        "{out}"
+    );
+}
+
+#[tokio::test]
+async fn dependencies_that_exist_or_that_the_host_has_are_not_reported() {
+    let f = fx(|_| {});
+    let out = run(
+        &f,
+        edits(vec![
+            append(APP, "DEPENDS += \"hello bash-native fresh\""),
+            append("build:conf/local.conf", "ASSUME_PROVIDED = \"bash-native\""),
+            content(
+                "meta-mine:recipes-app/other/other_1.0.bb",
+                "LICENSE = \"CLOSED\"\nPROVIDES += \"fresh\"\n",
+            ),
+        ]),
+    )
+    .await
+    .unwrap();
+    assert!(warnings(&out).is_empty(), "{out}");
+}
+
+#[tokio::test]
+async fn a_removed_provider_others_need_is_reported() {
+    let f = fx(|_| {});
+    let out = run(
+        &f,
+        edits(vec![Edit {
+            file: LIBFOO.into(),
+            delete: true,
+            ..Edit::default()
+        }]),
+    )
+    .await
+    .unwrap();
+    let w = warnings(&out);
+    assert!(
+        w.iter().any(|l| l.contains(
+            "libfoo no longer provides libfoo, nor does anything else, and 1 recipe still needs it to build: app"
+        )),
+        "{out}"
+    );
+    assert!(
+        w.iter()
+            .any(|l| l.contains("1 recipe still needs it at run time: app")),
+        "{out}"
+    );
+}
+
+#[tokio::test]
+async fn a_recipe_the_change_makes_bitbake_skip_is_reported() {
+    let f = fx(|_| {});
+    let out = run(
+        &f,
+        edits(vec![append(LIBFOO, "SKIP_RECIPE[libfoo] = \"broken\"")]),
+    )
+    .await
+    .unwrap();
+    assert!(
+        rows(&out)
+            .iter()
+            .any(|r| r.starts_with("libfoo\t(recipe)\tBitBake now skips it: SKIP_RECIPE[libfoo]")),
+        "{out}"
+    );
+    assert!(
+        warnings(&out)
+            .iter()
+            .any(|w| w.contains("libfoo no longer provides libfoo (skipped: ")),
+        "{out}"
+    );
+}
