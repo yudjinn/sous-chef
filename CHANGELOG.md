@@ -18,6 +18,7 @@ change tool arguments, output formats and configuration keys.
   the tools' own arguments as options and no output budget unless `--budget` gives one.
 - On a terminal, commands print aligned, wrapped and coloured tables (`--format table`); into a
   pipe goes the tab-separated text as before.
+- Notes and errors of a command name the next step as a shell command, not as a tool call.
 - Shell completion with the workspace's recipes, variables, machines, distros, classes and layers:
   `source <(COMPLETE=bash sous-chef)`, or `zsh`, `fish`, `elvish`, `powershell`.
 - `impact` warns of what would stop the build: a new dependency nothing provides (`zlib-native`
@@ -47,6 +48,11 @@ change tool arguments, output formats and configuration keys.
   anonymous python whose writes cannot be told from its text, instead of one each.
 - `lint --all` no longer reads the table of indexed files once per recipe: 68 s to 44 s on OE-core
   with meta-openembedded.
+
+### Fixed
+
+- `lint`, `audit` and `index` no longer fail when the reader of a pipe stops early (`sous-chef lint |
+  head`); the exit status is the command's own.
 
 ## [0.1.0] - 2026-11-20
 

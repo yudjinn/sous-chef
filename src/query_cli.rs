@@ -11,7 +11,8 @@
 //! person or a script and not a model paying for context: there is no output budget unless
 //! `--budget` gives one, long values are printed whole instead of going to a handle, and on
 //! a terminal the text is laid out by [`crate::term`]. Into a pipe or a file goes the
-//! documented text, byte for byte.
+//! documented text, where only the follow-up calls in the notes differ: they are commands
+//! ([`crate::hints`]).
 
 use std::io::Write;
 
@@ -24,7 +25,7 @@ use crate::complete;
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::mcp::{self, Ctx, ToolEntry};
-use crate::{render, term};
+use crate::{hints, render, term};
 
 /// What a tool's schema does not say about its command.
 #[derive(Debug, Clone, Copy)]
@@ -163,7 +164,7 @@ pub const NOT_GENERATED: &[(&str, &str)] = &[
 
 /// The name of a tool argument on the command line, where it is not the argument's own:
 /// `--layer` and `--version` mean something else there.
-fn option_name(arg: &str) -> String {
+pub(crate) fn option_name(arg: &str) -> String {
     match arg {
         "layer" => "in-layer".into(),
         "version" => "recipe-version".into(),
@@ -207,7 +208,7 @@ pub fn commands() -> Vec<Command> {
 
 /// The kind of value a schema property takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Text,
     Integer,
     Switch,
@@ -215,7 +216,7 @@ enum Kind {
     Object,
 }
 
-fn kind_of(property: &Value) -> Kind {
+pub(crate) fn kind_of(property: &Value) -> Kind {
     match property.get("type").and_then(Value::as_str) {
         Some("integer") => Kind::Integer,
         Some("boolean") => Kind::Switch,
@@ -226,7 +227,7 @@ fn kind_of(property: &Value) -> Kind {
 }
 
 /// The argument schema's properties, compacted (enums in place, `Option<T>` as `T`).
-fn properties(tool: &ToolEntry) -> (JsonObject, Vec<String>) {
+pub(crate) fn properties(tool: &ToolEntry) -> (JsonObject, Vec<String>) {
     let schema = mcp::compact_schema(&(tool.schema)());
     let required = schema
         .get("required")
@@ -418,30 +419,15 @@ pub fn run(cfg: &Config, name: &str, m: &ArgMatches) -> Result<()> {
         ctx.index.lock().await.refresh(&ctx.workspace)?;
         (tool.call)(&ctx, args).await
     })?;
-    if format.for_person() && !command.raw {
-        let text = as_commands(&text);
+    if command.raw || format == CliFormat::Json {
+        return print(&text);
+    }
+    let text = hints::as_commands(name, &text);
+    if format.for_person() {
         print(&term::pretty(&text, term::Style::stdout()))
     } else {
         print(&text)
     }
-}
-
-/// The last line of a digest names the `slice` call for more of it: for a person, the
-/// command.
-fn as_commands(text: &str) -> String {
-    text.lines()
-        .map(|l| {
-            match l
-                .strip_prefix("slice handle=")
-                .and_then(|r| r.split_once(' '))
-            {
-                Some((handle, _)) => format!(
-                    "more: sous-chef slice {handle} --failures (or --grep RE, --lines A-B)\n"
-                ),
-                None => format!("{l}\n"),
-            }
-        })
-        .collect()
 }
 
 /// Prints a command's tab-separated text: laid out on a terminal, as it is otherwise.
@@ -455,22 +441,68 @@ pub fn print_text(text: &str) -> Result<()> {
 
 /// Writes an answer to stdout, ending in a newline.
 pub fn print(text: &str) -> Result<()> {
-    let mut stdout = std::io::stdout().lock();
-    let written = stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| {
-            if text.ends_with('\n') {
-                Ok(())
-            } else {
-                stdout.write_all(b"\n")
-            }
-        })
-        .and_then(|()| stdout.flush());
-    match written {
-        // `sous-chef var ... | head` closes the pipe: not an error.
-        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-        r => Ok(r?),
+    let mut out = Output::stdout();
+    out.write_all(text.as_bytes())?;
+    if !text.ends_with('\n') {
+        out.write_all(b"\n")?;
     }
+    Ok(out.flush()?)
+}
+
+/// Stdout or stderr, whose reader may stop early: `sous-chef lint | head` closes the pipe,
+/// and rust, unlike C programs, gets an error for the next write instead of a signal. What is
+/// written after that goes nowhere, so the command ends as usual, with its own exit status.
+pub struct Output<W: Write> {
+    to: W,
+    closed: bool,
+}
+
+impl Output<std::io::StdoutLock<'static>> {
+    pub fn stdout() -> Self {
+        Output::new(std::io::stdout().lock())
+    }
+}
+
+impl<W: Write> Output<W> {
+    pub fn new(to: W) -> Self {
+        Output { to, closed: false }
+    }
+
+    fn unless_closed<T>(
+        &mut self,
+        done: T,
+        f: impl FnOnce(&mut W) -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
+        if self.closed {
+            return Ok(done);
+        }
+        match f(&mut self.to) {
+            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {
+                self.closed = true;
+                Ok(done)
+            }
+            r => r,
+        }
+    }
+}
+
+impl<W: Write> Write for Output<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.unless_closed(buf.len(), |w| w.write(buf))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.unless_closed((), Write::flush)
+    }
+}
+
+/// `eprintln!` that does not panic when nobody reads stderr (`2>&1 | head`).
+#[macro_export]
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
 }
 
 #[cfg(test)]
@@ -488,6 +520,23 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_pipe_is_no_error() {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+        }
+        let mut out = Output::new(Closed);
+        out.write_all(b"one").unwrap();
+        out.write_all(b"two").unwrap();
+        out.flush().unwrap();
+    }
+
+    #[test]
     fn positional_arguments_exist_in_the_schema() {
         for c in COMMANDS {
             let (props, _) = properties(mcp::find_tool(c.tool).unwrap());
@@ -495,14 +544,6 @@ mod tests {
                 assert!(props.contains_key(*p), "{}: {p}", c.tool);
             }
         }
-    }
-
-    #[test]
-    fn a_digest_names_the_command_for_more() {
-        assert_eq!(
-            as_commands("a\tb\nslice handle=h:12 failures=true | grep=RE | lines=A-B\n"),
-            "a\tb\nmore: sous-chef slice h:12 --failures (or --grep RE, --lines A-B)\n"
-        );
     }
 
     #[test]

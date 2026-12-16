@@ -18,6 +18,7 @@ src/
   gitcmd.rs            the one way sous-chef runs git (read-only, argv only, timeouts)
   audit.rs             workspace audit report (T8.6)
   query_cli.rs         the MCP tools as commands, generated from the tool registry
+  hints.rs             tool calls in notes and errors (`scaffold kind=...`) as shell commands
   term.rs              laying a tool's text out for a terminal
   complete.rs          shell completion from the index
   shadow.rs            a changed copy of the workspace, evaluated like the real one (`impact`)

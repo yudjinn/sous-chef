@@ -251,11 +251,11 @@ pub fn dispatch(
 
 /// The summary line, the notes and the baseline line on stderr (SARIF and annotations).
 fn report_to_stderr(report: &Report, baseline_note: Option<&str>) {
-    eprintln!("sous-chef lint: {}", super::summary_line(report));
+    crate::say!("sous-chef lint: {}", super::summary_line(report));
     for n in &report.notes {
-        eprintln!("sous-chef lint: note: {n}");
+        crate::say!("sous-chef lint: note: {n}");
     }
     if let Some(n) = baseline_note {
-        eprintln!("sous-chef lint: {n}");
+        crate::say!("sous-chef lint: {n}");
     }
 }

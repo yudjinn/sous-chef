@@ -10,6 +10,7 @@ pub mod error;
 pub mod eval;
 pub mod gitcmd;
 pub mod handles;
+pub mod hints;
 pub mod hook;
 pub mod index;
 pub mod lint;

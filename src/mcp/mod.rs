@@ -231,7 +231,7 @@ use crate::workspace::Workspace;
 
 /// Writes one log line to stderr. Never stdout: that is the MCP transport.
 pub fn log(msg: &str) {
-    eprintln!("sous-chef: {msg}");
+    crate::say!("sous-chef: {msg}");
 }
 
 /// Shared state for every tool call. Built once at startup.

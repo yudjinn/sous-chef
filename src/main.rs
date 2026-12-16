@@ -116,7 +116,10 @@ fn lookup(
     match cfg.and_then(|cfg| Ok(f(&cfg)?)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("sous-chef {name}: {e:#}");
+            sous_chef::say!(
+                "sous-chef {name}: {}",
+                sous_chef::hints::error(name, &format!("{e:#}"))
+            );
             ExitCode::from(2)
         }
     }
@@ -149,7 +152,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Index => {
             let cfg = load_config(&cli)?;
             let report = sous_chef::mcp::index_command(&cfg)?;
-            println!("{report}");
+            sous_chef::query_cli::print(&report.to_string())?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Lint(args) => {
@@ -158,7 +161,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             match result {
                 Ok(code) => Ok(ExitCode::from(u8::try_from(code).unwrap_or(2))),
                 Err(e) => {
-                    eprintln!("sous-chef lint: {e:#}");
+                    sous_chef::say!("sous-chef lint: {e:#}");
                     Ok(ExitCode::from(2))
                 }
             }
@@ -171,7 +174,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             match result {
                 Ok(_) => Ok(ExitCode::SUCCESS),
                 Err(e) => {
-                    eprintln!("sous-chef audit: {e:#}");
+                    sous_chef::say!("sous-chef audit: {e:#}");
                     Ok(ExitCode::from(2))
                 }
             }
@@ -182,7 +185,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             match result {
                 Ok(_) => Ok(ExitCode::SUCCESS),
                 Err(e) => {
-                    eprintln!("sous-chef diff: {e:#}");
+                    sous_chef::say!("sous-chef diff: {e:#}");
                     Ok(ExitCode::from(2))
                 }
             }
@@ -262,7 +265,7 @@ fn main() -> ExitCode {
     match run(cli) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("sous-chef: {e:#}");
+            sous_chef::say!("sous-chef: {e:#}");
             ExitCode::FAILURE
         }
     }

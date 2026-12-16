@@ -1409,11 +1409,11 @@ pub struct LintCliArgs {
 pub fn cli(cfg: &Config, args: &LintCliArgs) -> Result<i32> {
     let ws = Workspace::discover(cfg)?;
     if let Err(e) = cfg.validate(&ws) {
-        eprintln!("sous-chef: configuration problem: {e}");
+        crate::say!("sous-chef: configuration problem: {e}");
     }
     let mut index = Index::open(&ws)?;
     index.refresh(&ws)?;
-    let mut stdout = std::io::stdout().lock();
+    let mut stdout = crate::query_cli::Output::stdout();
     if args.fix || args.fix_suggested || args.write {
         let code = cli_fix_with(&ws, &mut index, cfg, args, &mut stdout)?;
         stdout.flush()?;

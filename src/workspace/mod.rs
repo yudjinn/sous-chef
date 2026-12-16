@@ -115,7 +115,7 @@ impl Workspace {
                 let b = canonical(&b, "build directory")?;
                 let bb = layers::read_bblayers(&b)?;
                 for u in &bb.unresolved {
-                    eprintln!(
+                    crate::say!(
                         "sous-chef: warning: BBLAYERS entry {u:?} in {} cannot be expanded statically; skipped",
                         b.join("conf/bblayers.conf").display()
                     );

@@ -3125,7 +3125,7 @@ pub fn cli(cfg: &crate::config::Config, args: &DiffCliArgs) -> Result<i32> {
         None if args.format.is_none() => crate::query_cli::print_text(&text)?,
         None => crate::query_cli::print(&text)?,
     }
-    eprintln!(
+    crate::say!(
         "sous-chef diff: done in {:.1} s ({} bytes)",
         started.elapsed().as_secs_f64(),
         text.len()
