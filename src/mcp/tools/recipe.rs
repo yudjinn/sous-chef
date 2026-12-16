@@ -960,6 +960,7 @@ mod views {
             t.note(n);
         }
         let mut other = 0usize;
+        let mut opaque = Vec::new();
         for a in &notes.anonymous {
             let named: Vec<&str> = a
                 .sets
@@ -968,10 +969,7 @@ mod views {
                 .filter(|b| vars.contains(b))
                 .collect();
             if a.opaque {
-                t.note(&format!(
-                    "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so {what}",
-                    a.loc
-                ));
+                opaque.push(a);
             } else if !named.is_empty() {
                 let mut named = named;
                 named.dedup();
@@ -983,6 +981,9 @@ mod views {
             } else {
                 other += 1;
             }
+        }
+        if let Some(w) = crate::mcp::tools::var::opaque_warning(&opaque, what) {
+            t.note(&w);
         }
         if other > 0 {
             let functions = if other == 1 {

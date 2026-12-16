@@ -866,6 +866,23 @@ impl DataStore {
         out
     }
 
+    /// Why a variable without a value here may have one in BitBake; `None` when it is
+    /// certainly unset, as far as the replay knows.
+    pub fn unset_doubt(&self, name: &str) -> Option<String> {
+        let ovr = self.override_state();
+        let ev = Eval {
+            ds: self,
+            ovr: &ovr,
+        };
+        ev.unset_doubt(name, &mut Expander::new()).or_else(|| {
+            self.notes
+                .ref_effects
+                .iter()
+                .any(|e| ev.effect_reaches(e, name))
+                .then(|| "a file sous-chef did not read may set it".to_string())
+        })
+    }
+
     /// [`DataStore::python_log`] for a text expanded against the store.
     pub fn python_log_of_text(&self, text: &str) -> Vec<PyEvent> {
         let ovr = self.override_state();

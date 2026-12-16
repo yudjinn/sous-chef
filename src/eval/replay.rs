@@ -3086,6 +3086,35 @@ impl<'a> Replay<'a> {
         self.ds.ovr_cache = OnceLock::new();
     }
 
+    /// `(function, variable)` for the variables written by name in the python library functions
+    /// `body` hands `d` to (`oe.utils.make_arch_independent(d)`), and in the functions of the
+    /// same module those call: read from `lib/<module>.py` of the layers (OE-core puts `<layer>/lib` on python's
+    /// path). When several layers have the function, the writes of each count: which one python
+    /// imports is not decided here, and a name too many only adds a flag.
+    fn library_writes(&self, body: &str) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for (module, func) in library_calls(body) {
+            let rel = format!("lib/{}.py", module.replace('.', "/"));
+            for layer in &self.ws.layers {
+                let abs = layer.root.join(&rel);
+                // Most layers have no such module; resolving a path costs more than this.
+                if !abs.is_file() {
+                    continue;
+                }
+                let Ok(abs) = self.ws.confine(&abs) else {
+                    continue;
+                };
+                for s in cached_module_writes(&abs, &func) {
+                    let e = (format!("{module}.{func}"), s);
+                    if !out.contains(&e) {
+                        out.push(e);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The text of the lines `loc` covers, read from disk (the index has no bodies).
     fn body_text(&self, loc: &Loc) -> Option<String> {
         if let Some(text) = self.overlay.and_then(|o| o.lines(self.ws, loc)) {
@@ -4392,14 +4421,15 @@ impl Replay<'_> {
     /// other `def`s) write by a literal name (`find_meson_cross_files(d)` in OE-core's glib
     /// recipe appends to `EXTRA_OEMESON`; `ua_extend_depends(d)` to `DEPENDS`): added to the
     /// function's entries, so they are flagged like its own writes. The definition in force
-    /// is the last one the parse executed, as in BitBake's method pool; what the function
-    /// writes through other code (`oe.*` modules, computed names) stays under the opaque
-    /// warning, as before.
+    /// is the last one the parse executed, as in BitBake's method pool. The same for the
+    /// functions of the layers' python modules they call ([`Replay::library_writes`]:
+    /// `oe.utils.make_arch_independent(d)` in `allarch.bbclass`). What is written through a
+    /// computed name stays under the opaque warning.
+    ///
+    /// Done here, where BitBake runs the functions (`ast.finalize`, after the deferred inherits
+    /// and the key expansion): no include or inherit decision depends on these writes.
     fn def_call_writes(&mut self) {
         const MAX_DEFS: usize = 64;
-        if self.ds.notes.def_locs.is_empty() {
-            return;
-        }
         let defs = self.ds.notes.def_locs.clone();
         let mut def_texts: HashMap<String, Option<String>> = HashMap::new();
         let n = self.ds.notes.anonymous.len();
@@ -4409,7 +4439,7 @@ impl Replay<'_> {
                 continue;
             };
             // (the def called from the anonymous function, a name written)
-            let mut found: Vec<(String, String)> = Vec::new();
+            let mut found: Vec<(String, String)> = self.library_writes(&body);
             let mut todo: Vec<(String, String)> = called_names(&body)
                 .into_iter()
                 .filter(|f| defs.contains_key(f))
@@ -4432,6 +4462,7 @@ impl Replay<'_> {
                 for s in python_writes(&text).0 {
                     found.push((root.clone(), s));
                 }
+                found.extend(self.library_writes(&text));
                 for g in called_names(&text) {
                     if defs.contains_key(&g) && !seen.contains(&g) {
                         todo.push((root.clone(), g));
@@ -5304,7 +5335,8 @@ impl Replay<'_> {
                 let Some(body) = self.body_text(&p.loc) else {
                     continue;
                 };
-                let (sets, _) = python_writes(&body);
+                let (mut sets, _) = python_writes(&body);
+                sets.extend(self.library_writes(&body).into_iter().map(|(_, s)| s));
                 let vars: Vec<String> = sets
                     .iter()
                     .map(|s| base_of(&self.ds.expand(s).text).to_string())
@@ -5983,6 +6015,93 @@ fn assigned_prefix(body: &str, name: &str) -> Option<String> {
         return None;
     }
     prefix.filter(|p| !p.is_empty())
+}
+
+/// `(module, function)` of the calls `<module>.<function>(..., d, ...)` of a python body, with
+/// a dotted name that is neither a method of `d` nor in BitBake's own library.
+fn library_calls(body: &str) -> BTreeSet<(String, String)> {
+    static CALL: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?:^|[^\w.])((?:[A-Za-z_]\w*\.)+)([A-Za-z_]\w*)\s*\((?:[^()]*,)?\s*d\s*[,)]")
+            .ok()
+    });
+    let Some(re) = CALL.as_ref() else {
+        return BTreeSet::new();
+    };
+    re.captures_iter(body)
+        .filter_map(|c| {
+            let module = c.get(1)?.as_str().trim_end_matches('.');
+            let first = module.split('.').next()?;
+            (first != "d" && first != "bb").then(|| (module.to_string(), c[2].to_string()))
+        })
+        .collect()
+}
+
+/// The text of the top-level `def <func>(...)` of a python module that takes a `d`.
+fn module_function<'a>(text: &'a str, func: &str) -> Option<&'a str> {
+    let re = Regex::new(&format!(
+        r"(?m)^def\s+{}\s*\((?:[^()]*,)?\s*d\s*[,)]",
+        regex::escape(func)
+    ))
+    .ok()?;
+    let start = re.find(text)?.start();
+    let mut end = start;
+    for (i, line) in text[start..].split_inclusive('\n').enumerate() {
+        // The next statement at the left margin ends the function.
+        if i > 0 && line.starts_with(|c: char| !c.is_whitespace() && c != '#' && c != ')') {
+            break;
+        }
+        end += line.len();
+    }
+    Some(&text[start..end])
+}
+
+/// [`module_function_writes`] of a file, kept for as long as its size and time stay the same:
+/// every recipe asks for the same few functions.
+fn cached_module_writes(abs: &Path, func: &str) -> Vec<String> {
+    type Key = (PathBuf, String);
+    type Stamp = (u64, Option<std::time::SystemTime>);
+    type Cache = HashMap<Key, (Stamp, Vec<String>)>;
+    static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+    let Ok(meta) = fs::metadata(abs) else {
+        return Vec::new();
+    };
+    let stamp = (meta.len(), meta.modified().ok());
+    let key = (abs.to_path_buf(), func.to_string());
+    if let Ok(c) = CACHE.lock()
+        && let Some((at, writes)) = c.get(&key)
+        && *at == stamp
+    {
+        return writes.clone();
+    }
+    let writes = fs::read_to_string(abs)
+        .map(|text| module_function_writes(&text, func))
+        .unwrap_or_default();
+    if let Ok(mut c) = CACHE.lock() {
+        c.insert(key, (stamp, writes.clone()));
+    }
+    writes
+}
+
+/// What `func` of the module `text` writes by name, with the functions of the module it calls.
+fn module_function_writes(text: &str, func: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut todo = vec![func.to_string()];
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    while let Some(f) = todo.pop() {
+        if !seen.insert(f.clone()) {
+            continue;
+        }
+        let Some(body) = module_function(text, &f) else {
+            continue;
+        };
+        for s in python_writes(body).0 {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        todo.extend(called_names(body));
+    }
+    out
 }
 
 fn python_writes(body: &str) -> (Vec<String>, bool) {

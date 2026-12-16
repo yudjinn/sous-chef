@@ -375,12 +375,10 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
         .collect();
     let opaque: Vec<&eval::AnonPython> = live.iter().copied().filter(|a| a.opaque).collect();
     let naming = naming_functions(ds, &base);
-    for a in &opaque {
-        out.push(format!(
-            "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so any value, this one included, may differ",
-            a.loc
-        ));
-    }
+    out.extend(opaque_warning(
+        &opaque,
+        "any value, this one included, may differ",
+    ));
     for a in &naming {
         out.push(format!(
             "warning: anonymous python at {} changes {base}; it is not run, so the value shown is the one before it",
@@ -456,6 +454,38 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
         ));
     }
     out
+}
+
+/// One warning for all the anonymous functions whose writes cannot be told from their text.
+pub fn opaque_warning(opaque: &[&eval::AnonPython], so: &str) -> Option<String> {
+    match opaque {
+        [] => None,
+        [a] => Some(format!(
+            "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so {so}",
+            a.loc
+        )),
+        _ => Some(format!(
+            "warning: {} anonymous python functions change variables through computed names or hand d to other code; they are not run, so {so}: {}",
+            opaque.len(),
+            opaque
+                .iter()
+                .map(|a| a.loc.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// `final` / `final[flag]`, marked when BitBake's value may be another: the value depends on
+/// python that was not evaluated or on an unresolved name.
+fn final_label(flag: Option<&str>, uncertain: bool) -> String {
+    let flag = flag.map(|f| format!("[{f}]")).unwrap_or_default();
+    let mark = if uncertain { " (uncertain)" } else { "" };
+    format!("final{flag}{mark}")
+}
+
+fn uncertain(v: &eval::Value) -> bool {
+    v.unevaluated_python || !v.unresolved.is_empty()
 }
 
 /// The anonymous functions [`replay_notes`] warns about by name for `base`: not opaque,
@@ -758,12 +788,21 @@ fn final_line(
         ));
     }
     match ds.value(name) {
-        None => Ok(format!("final: {name} is not set")),
+        None => {
+            let doubt = ds.unset_doubt(name);
+            let label = final_label(None, doubt.is_some());
+            let why = doubt.map(|w| format!(" ({w})")).unwrap_or_default();
+            Ok(format!("{label}: {name} is not set{why}"))
+        }
         Some(v) => {
             if v.unevaluated_python {
                 *python += 1;
             }
-            let mut line = format!("final: {}", shown(ctx, &v.text, name, None, args)?);
+            let mut line = format!(
+                "{}: {}",
+                final_label(None, uncertain(&v)),
+                shown(ctx, &v.text, name, None, args)?
+            );
             line.push_str(&unresolved_note(ds, &v));
             Ok(line)
         }
@@ -785,7 +824,8 @@ fn flag_final(
                 *python += 1;
             }
             let mut line = format!(
-                "final[{flag}]: {}",
+                "{}: {}",
+                final_label(Some(flag), uncertain(&v)),
                 shown(ctx, &v.text, name, Some(flag), args)?
             );
             line.push_str(&unresolved_note(ds, &v));
