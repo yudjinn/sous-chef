@@ -14,9 +14,11 @@ pub mod index;
 pub mod lint;
 pub mod mcp;
 pub mod parse;
+pub mod query_cli;
 pub mod release;
 pub mod render;
 pub mod scaffold;
+pub mod shadow;
 pub mod types;
 pub mod workspace;
 

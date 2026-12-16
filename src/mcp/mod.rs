@@ -474,6 +474,10 @@ fn compact_node(
                     Value::Array(enum_values(def).unwrap_or_default()),
                 );
             }
+            // An object argument (`impact` edits): compacted where it is used.
+            Some(Value::Object(def)) if def.contains_key("properties") => {
+                out.extend(compact_schema(def));
+            }
             Some(def) => {
                 kept_defs.insert(name.to_string(), def.clone());
                 out.insert("$ref".into(), r.into());
@@ -598,6 +602,11 @@ pub static TOOLS: &[ToolEntry] = &[
         "Build, runtime, PACKAGECONFIG and reverse dependencies of a recipe, or providers of a name."
     ),
     tool!(
+        compare,
+        Deferred,
+        "Compare a recipe or one variable across machines, distros or multiconfigs: what differs and the statements responsible."
+    ),
+    tool!(
         lint,
         Deferred,
         "Lint a recipe, file or layer against Yocto conventions."
@@ -646,6 +655,16 @@ pub static TOOLS: &[ToolEntry] = &[
         pkgdata,
         Deferred,
         "Which package and recipe ship a file; a package's files, recipe and runtime deps, from a build's package data."
+    ),
+    tool!(
+        image,
+        Deferred,
+        "A built image's packages by size, why a package is in it, or what changed between two builds (buildhistory)."
+    ),
+    tool!(
+        impact,
+        Deferred,
+        "Which final values a change changes: edits tried without writing them, or the work since a git revision."
     ),
 ];
 

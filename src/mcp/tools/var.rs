@@ -655,7 +655,7 @@ fn task_notes(ctx: &Ctx, ds: &DataStore, name: &str, added: &[Loc]) -> Vec<Strin
 
 // ---- rows ----
 
-fn split_flag(name: &str) -> Result<(String, Option<String>)> {
+pub(super) fn split_flag(name: &str) -> Result<(String, Option<String>)> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::Invalid {
@@ -880,9 +880,6 @@ pub fn unresolved_note(ds: &DataStore, v: &eval::Value) -> String {
 
 /// The value as shown: quoted, cut at [`MAX_FINAL_CHARS`] with the full text in a handle.
 fn shown(ctx: &Ctx, text: &str, name: &str, flag: Option<&str>, args: &Args) -> Result<String> {
-    if text.chars().count() <= MAX_FINAL_CHARS {
-        return Ok(format!("\"{text}\""));
-    }
     let mut command = format!("var {name}");
     if let Some(f) = flag {
         command.push_str(&format!("[{f}]"));
@@ -897,9 +894,22 @@ fn shown(ctx: &Ctx, text: &str, name: &str, flag: Option<&str>, args: &Args) -> 
             command.push_str(&format!(" {k}={v}"));
         }
     }
+    shown_value(
+        ctx,
+        text,
+        &command,
+        args.budget_tokens == Some(render::WHOLE),
+    )
+}
+
+/// [`shown`] for a value obtained by `command` (the handle's description); `full`: never cut.
+pub(super) fn shown_value(ctx: &Ctx, text: &str, command: &str, full: bool) -> Result<String> {
+    if full || text.chars().count() <= MAX_FINAL_CHARS {
+        return Ok(format!("\"{text}\""));
+    }
     let h = ctx
         .handles
-        .put(HandleKind::Value, &command, text.as_bytes())?;
+        .put(HandleKind::Value, command, text.as_bytes())?;
     Ok(format!(
         "\"{}",
         render::truncate_value(text, MAX_FINAL_CHARS, Some(&h.0))

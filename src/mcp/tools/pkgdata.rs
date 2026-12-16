@@ -126,7 +126,7 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
 /// `bitbake-getvar --value PKGDATA_DIR` when a build environment is available, else the
 /// first `<build>/tmp*/pkgdata/<MACHINE>` (or the only machine directory). A note says
 /// which. `None` when there is no package data.
-async fn locate(
+pub(super) async fn locate(
     ctx: &Ctx,
     machine: Option<String>,
     value: Option<crate::eval::Value>,
@@ -239,7 +239,7 @@ fn confined(ctx: &Ctx, p: &Path) -> Result<PathBuf> {
 }
 
 /// `layer:path` for a path in the workspace (`build:` for the build directory).
-fn shown(ctx: &Ctx, p: &Path) -> String {
+pub(super) fn shown(ctx: &Ctx, p: &Path) -> String {
     match ctx.workspace.loc_for(p, crate::types::LineSpan::line(1)) {
         Some(l) => format!("{}:{}", l.layer, l.path.display()),
         None => p.display().to_string(),

@@ -692,9 +692,10 @@ fn evaluate_inner(
         Some(mc) => super::multiconfig::check(cache, index, ws, target, mc)?,
         None => None,
     };
-    let files = Files::load(index, ws)?;
+    let files = index.memo(ws, || Files::load(index, ws))?;
+    let files = &*files;
     let config = |cache: &ConfigCache| -> Result<DataStore> {
-        let mut c = configuration(cache, index, ws, &files, target, overlay)?;
+        let mut c = configuration(cache, index, ws, files, target, overlay)?;
         if target.machine.is_some() || target.distro.is_some() || target.mc.is_some() {
             bbmask_note(index, ws, &mut c)?;
         }
@@ -710,13 +711,13 @@ fn evaluate_inner(
     if let Some((ext, file)) = super::variant::split_virtual(name) {
         let r = find_recipe_file(index, ws, file)?.ok_or_else(|| recipe_not_found(name, None))?;
         let config = config(cache)?;
-        return recipe_pass(index, ws, &files, &config, &r, overlay, Some(&ext));
+        return recipe_pass(index, ws, files, &config, &r, overlay, Some(&ext));
     }
     // A path is resolved before the configuration pass; a recipe name needs it, because
     // the choice of file reads PREFERRED_VERSION (providers.rs).
     if let Some(r) = find_recipe_file(index, ws, name)? {
         let config = config(cache)?;
-        return recipe_pass(index, ws, &files, &config, &r, overlay, None);
+        return recipe_pass(index, ws, files, &config, &r, overlay, None);
     }
     let config = config(cache)?;
     let version = target.version.as_deref();
@@ -726,7 +727,7 @@ fn evaluate_inner(
     recipe_pass(
         index,
         ws,
-        &files,
+        files,
         &config,
         &chosen.recipe.file,
         overlay,

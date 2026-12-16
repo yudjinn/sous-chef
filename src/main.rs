@@ -7,6 +7,7 @@
 //! - `hook`  -> `hook::handle` (T7.1)
 //! - `audit` -> `audit::cli`, arguments in `audit::AuditCliArgs` (T8.6)
 //! - `diff`  -> `diff::cli`, arguments in `diff::DiffCliArgs` (T8.4)
+//! - `recipe`, `var`, `deps`, `compare`, `image`, `impact` -> the functions of `query_cli`
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -55,6 +56,18 @@ enum Command {
     /// Statement-level diff of a layer's recipes between two revisions of its repository,
     /// and its effect on the bbappends of your writable layers. Read-only.
     Diff(sous_chef::diff::DiffCliArgs),
+    /// Show a recipe: files, versions, bbappends, classes, sources, tasks, packages.
+    Recipe(sous_chef::query_cli::RecipeCliArgs),
+    /// Show the final value of a variable and every statement it comes from.
+    Var(sous_chef::query_cli::VarCliArgs),
+    /// Show a recipe's dependencies, what depends on it, or who provides a name.
+    Deps(sous_chef::query_cli::DepsCliArgs),
+    /// Compare a recipe, or one variable of it, across machines, distros or multiconfigs.
+    Compare(sous_chef::query_cli::CompareCliArgs),
+    /// Show what a built image holds, why a package is in it, or what changed between builds.
+    Image(sous_chef::query_cli::ImageCliArgs),
+    /// Show which final values a change changes, against a git revision or for edits not made.
+    Impact(sous_chef::mcp::tools::impact::ImpactCliArgs),
 }
 
 /// The configuration for `audit`: discovery starts at ROOT, and the global flags are
@@ -79,6 +92,21 @@ fn load_config(cli: &Cli) -> anyhow::Result<Config> {
         work_dir: std::env::current_dir().context("reading the working directory")?,
     };
     Ok(Config::load(&overrides)?)
+}
+
+/// Runs one lookup command and turns its result into the exit status.
+fn lookup(
+    name: &str,
+    cfg: anyhow::Result<Config>,
+    f: impl FnOnce(&Config) -> sous_chef::Result<()>,
+) -> ExitCode {
+    match cfg.and_then(|cfg| Ok(f(&cfg)?)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("sous-chef {name}: {e:#}");
+            ExitCode::from(2)
+        }
+    }
 }
 
 fn run(cli: Cli) -> anyhow::Result<ExitCode> {
@@ -146,6 +174,26 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 }
             }
         }
+        // Exit status: 0 answered, 2 it could not be (an unknown recipe, a bad argument).
+        Command::Recipe(args) => Ok(lookup("recipe", load_config(&cli), |cfg| {
+            sous_chef::query_cli::recipe(cfg, args)
+        })),
+        Command::Var(args) => Ok(lookup("var", load_config(&cli), |cfg| {
+            sous_chef::query_cli::var(cfg, args)
+        })),
+        Command::Deps(args) => Ok(lookup("deps", load_config(&cli), |cfg| {
+            sous_chef::query_cli::deps(cfg, args)
+        })),
+        Command::Compare(args) => Ok(lookup("compare", load_config(&cli), |cfg| {
+            sous_chef::query_cli::compare(cfg, args)
+        })),
+        Command::Image(args) => Ok(lookup("image", load_config(&cli), |cfg| {
+            sous_chef::query_cli::image(cfg, args)
+        })),
+        Command::Impact(args) => Ok(lookup("impact", load_config(&cli), |cfg| {
+            let text = sous_chef::mcp::tools::impact::cli(cfg, args)?;
+            sous_chef::query_cli::print(&text)
+        })),
         Command::Hook => {
             // Hooks fail open: any error means no output and exit status 0. The workspace
             // is found from the event's `cwd`; the global flags apply relative to it.
