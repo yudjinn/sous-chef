@@ -668,3 +668,33 @@ async fn the_var_tool_names_the_cause() {
     );
     assert!(!text.contains("note: uncertain"), "{text}");
 }
+
+/// What a python library function writes is found when the function is handed `d`
+/// (`allarch.bbclass`: `oe.utils.make_arch_independent(d)`), from anonymous python and from a
+/// handler run during the parse, in whichever layer has the module.
+#[test]
+fn writes_in_a_library_function_are_flagged() {
+    let recipe = "LICENSE = \"CLOSED\"\n\
+        DIRECT = \"a\"\nNESTED = \"b\"\nBY_HANDLER = \"c\"\nONLY_READ = \"d\"\nNOT_CALLED = \"e\"\n\
+        USES = \"${DIRECT}\"\n\
+        python () {\n    if d.getVar('PN') == 'lib':\n        ours.tools.fix(d)\n        ours.tools.look(d)\n}\n\
+        python lib_handler () {\n    ours.tools.handled('x', d)\n}\n\
+        addhandler lib_handler\nlib_handler[eventmask] = \"bb.event.RecipePreFinalise\"\n";
+    let module = "def fix(d):\n    d.setVar('DIRECT', '1')\n\n    nested(d)\n\n\
+        def nested(d, x=None):\n    d.appendVar(\"NESTED\", '1')\n\n\
+        def look(d):\n    return d.getVar('ONLY_READ')\n\n\
+        def handled(x, d):\n    d.setVar('BY_HANDLER', x)\n\n\
+        def unused(d):\n    d.setVar('NOT_CALLED', '1')\n";
+    let fx = with_recipe("lib", recipe, |root| {
+        let dir = root.join("meta-vendor/lib/ours");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("tools.py"), module).unwrap();
+    });
+    let ds = eval(&fx, "lib");
+    for n in ["DIRECT", "NESTED", "BY_HANDLER", "USES"] {
+        assert!(flagged(&ds, n), "{n} is not flagged");
+    }
+    for n in ["ONLY_READ", "NOT_CALLED"] {
+        assert!(!flagged(&ds, n), "{n} is flagged");
+    }
+}

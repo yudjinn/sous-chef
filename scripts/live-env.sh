@@ -263,7 +263,8 @@ if [[ $VERIFY == 1 ]]; then
         start=$(date +%s.%N)
         "$@" > "$RUNS/$name.out" 2>&1 || rc=$?
         end=$(date +%s.%N)
-        printf '  %-28s exit %-3s %7.1fs\n' "$name" "$rc" "$(echo "$end - $start" | bc)"
+        # LC_ALL: bc writes a decimal point, which printf refuses in a locale with a comma.
+        LC_ALL=C printf '  %-28s exit %-3s %7.1fs\n' "$name" "$rc" "$(echo "$end - $start" | bc)"
     }
     kas_c() { "$KAS" shell "$KAS_FILES" -c "$1"; }
     run_timed kas-dump              "$KAS" dump "$KAS_FILES"

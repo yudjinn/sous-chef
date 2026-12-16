@@ -3,49 +3,45 @@
 [build_host]: arch = "x86_64", os = "linux"
 
 recipe	compared	equal	equal-ws	flagged	gap	bug	unset-both	not-printed	note
-curl	38	36	0	0	2	0	3	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
-sl	30	28	0	0	2	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
-linux-kiss	27	24	0	0	3	0	3	0	anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
-u-boot-kiss	46	43	0	1	2	0	1	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
-kiss-image	27	24	0	1	2	0	3	0	anonymous python 20 (15 opaque); unfollowed references 0; partly followed 0
-packagegroup-core-boot	31	29	0	0	2	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
-zlib	35	33	0	0	2	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
-openssl	48	46	0	0	2	0	4	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
-busybox	64	59	0	3	2	0	2	0	anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
-dropbear	46	44	0	0	2	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
-ncurses	54	52	0	0	2	0	4	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
-dbus	45	43	0	0	2	0	2	0	anonymous python 15 (12 opaque); unfollowed references 0; partly followed 0
-systemd-boot	42	38	0	1	3	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
-util-linux	98	95	0	0	3	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
-gmp-native	36	32	0	0	4	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
-nativesdk-zlib	35	30	1	0	4	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
-quilt-native	38	36	0	0	2	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
-expat	36	34	0	0	2	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
-glib-2.0	53	50	0	1	2	0	2	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
-base-files	46	44	0	0	2	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
-python3	69	66	0	1	2	0	5	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
-bash	42	40	0	0	2	0	2	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
-opencsd	31	29	0	0	2	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
-virtual/kernel	27	24	0	0	3	0	3	0	provider linux-kiss (PreferredProvider); anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
-virtual/bootloader	46	43	0	1	2	0	1	0	provider u-boot-kiss (PreferredProvider); anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
-curl@default	38	36	0	0	2	0	3	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
-sl@default	30	28	0	0	2	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
-virtual/kernel@default	27	24	0	0	3	0	3	0	provider linux-kiss (PreferredProvider); anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
+curl	38	38	0	0	0	0	3	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+sl	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+linux-kiss	27	27	0	0	0	0	3	0	anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
+u-boot-kiss	46	45	0	1	0	0	1	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+kiss-image	27	26	0	1	0	0	3	0	anonymous python 20 (15 opaque); unfollowed references 0; partly followed 0
+packagegroup-core-boot	31	31	0	0	0	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+zlib	35	35	0	0	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+openssl	48	48	0	0	0	0	4	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+busybox	64	61	0	3	0	0	2	0	anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
+dropbear	46	46	0	0	0	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+ncurses	54	54	0	0	0	0	4	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+dbus	45	45	0	0	0	0	2	0	anonymous python 15 (12 opaque); unfollowed references 0; partly followed 0
+systemd-boot	42	41	0	1	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+util-linux	98	98	0	0	0	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+gmp-native	36	34	0	0	2	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+nativesdk-zlib	35	32	1	0	2	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+quilt-native	38	38	0	0	0	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+expat	36	36	0	0	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+glib-2.0	53	52	0	1	0	0	2	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
+base-files	46	46	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3	69	68	0	1	0	0	5	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+bash	42	42	0	0	0	0	2	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
+opencsd	31	31	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+virtual/kernel	27	27	0	0	0	0	3	0	provider linux-kiss (PreferredProvider); anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
+virtual/bootloader	46	45	0	1	0	0	1	0	provider u-boot-kiss (PreferredProvider); anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+curl@default	38	38	0	0	0	0	3	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+sl@default	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+virtual/kernel@default	27	27	0	0	0	0	3	0	provider linux-kiss (PreferredProvider); anonymous python 15 (11 opaque); unfollowed references 0; partly followed 0
 
 ## Totals (1090 values compared, explicit machine and distro; `unset` = unset on both sides, `not-printed` = BitBake printed no value; neither counted)
 (equal, but flagged)	17
-equal	1022
+equal	1076
 equal-ws	1
 flagged	7
 flagged-literal-differs	2
-gap:layerdir-canonical	54
 gap:variant-layername	4
 unset	64
 
 ## Variables by number of differences (any class but equal)
-FILE	25
-FILESPATH	25
-FILESEXTRAPATHS	4
 CONFIGURE_FILES	2
 FILE_LAYERNAME	2
 OVERRIDES	2

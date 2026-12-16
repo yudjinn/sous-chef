@@ -124,8 +124,10 @@ without per-value docs, `Option<T>` as `T`, no integer `format`/`minimum`, the s
 long form is this document and `sous-chef://help`, which is generated from the full schema
 and lists every enum value with its doc. Measured with `cargo test --test tools_budget --
 --nocapture`: `tools/list` was 31,539 bytes (about 7,900 tokens at 4 bytes a token) for the
-18 tools before x7 and is 14,102 bytes (about 3,500 tokens) after; the test fails above
-15,000 bytes, above 800 bytes of server instructions, or above 3,000 bytes of the skill.
+18 tools before x7 and 14,102 bytes (about 3,500 tokens) after; with `compare`, `image`
+and `impact`, three deferred tools added since, it is about 17,100 (a client with tool search loads none
+until it needs it); the test fails above
+17,500 bytes, above 800 bytes of server instructions, or above 3,000 bytes of the skill.
 In a Claude Code session the whole plugin (tools, instructions, skill entry) adds 3,694
 tokens with tool search on and 5,693 with it off, measured on 2026-11-18
 (docs/benchmark.md, "Plugin overhead after the definition cuts").
@@ -384,7 +386,8 @@ Output: one row per operation on the variable and its override variants, in pars
   variable that does not hold the task, is left out). In JSON these are notes too.
 
 Then the notes: `final:` with the value in quotes (`final[flag]:` for flags; `final: X is
-not set`), cut at 600 characters with the full text in a `value` handle; references left
+not set`), written `final (uncertain):` when the value depends on python that was not evaluated or
+on an unresolved name, so BitBake's may be another (the lines below say why); cut at 600 characters with the full text in a `value` handle; references left
 unexpanded (`(unresolved, left as written: X)`, only for a `${X}` still in the text); `(may
 differ: an override decision it depends on is uncertain because OVERRIDES has unresolved
 X)` when the text is complete but an override variant or a conditional `:append` /
@@ -403,7 +406,7 @@ python gives, when the files it did not read write the variable (``note: `inheri
 whatever its python gives; it may also read populate_sdk_ext, which sous-chef did not read: the
 values they change are flagged``); a warning per
 anonymous python function that changes the variable by name, and
-one for each that is opaque (changes variables through computed names or hands `d` to other
+one for all that are opaque together, with their locations (changes variables through computed names or hands `d` to other
 code), since anonymous python is never run; a count of the other anonymous functions;
 `note: global configuration only (no recipe)` without a recipe; the python note when the
 value depends on python. (x1) When the expansion met inline python of the evaluated subset
@@ -500,7 +503,7 @@ applied	=	append	meta-mine:recipes-core/hello/hello_1.1.bbappend:6	EXTRA_OECONF:
 final: "--disable-nls --enable-local-debug --enable-boardx --with-mine"
 ```
 
-With python (recipe `app`, variable `EXTRA_OEMAKE`): the inline python of `APP_GREETING`
+With python (recipe `app`, variable `EXTRA_OEMAKE`, machine `boardx`): the inline python of `APP_GREETING`
 is in the evaluated subset; the anonymous python that appends to the variable is not run,
 so the value stays flagged:
 
@@ -508,7 +511,7 @@ so the value stays flagged:
 status	op	override	loc	snippet
 shadowed	?=	-	meta-core:conf/bitbake.conf:43	EXTRA_OEMAKE ?= ""
 applied	=	-	meta-mine:recipes-app/app/app_0.1.bb:9	EXTRA_OEMAKE = "GREETING=${APP_GREETING}"
-final: "GREETING=hello"
+final (uncertain): "GREETING=hi"
 note: python evaluated statically (pure helpers, exact): `'hi' if d.getVar('MACHINE') == 'boardx' else 'hello'`
 warning: anonymous python at meta-mine:recipes-app/app/app_0.1.bb:13-16 changes EXTRA_OEMAKE; it is not run, so the value shown is the one before it
 note: 1 value depends on python and was not evaluated; use authoritative=true
@@ -721,7 +724,9 @@ note: global class: ranked as INHERIT finds it (classes-global/, then classes/)
 
 - `"list"` (default): one row per indexed layer, the build directory pseudo-layer included:
   name, priority, collections, compat, depends, writable, file counts by kind. A `release:`
-  note gives the workspace release.
+  note gives the workspace release. Another names the layers on disk that `BBLAYERS` does not
+  list (up to 12): those the audit finds under the project directory, and those beside an
+  enabled layer. They are not indexed, and nothing in them applies.
 - `"shadowed"`: one row per file of every recipe or class file name that more than one layer
   provides (`kind name status layer priority file`), the winner first.
 - `"appends"`: one row per bbappend and recipe it applies to (`bbappend priority matches
@@ -896,6 +901,53 @@ note: candidates are recipes whose PN or static PROVIDES names it (index), confi
 
 The samples are `build` of `app` with `depth: 2`, `packageconfig` and `reverse` of
 `libfoo`, and `providers` of `virtual/foo`.
+
+### `compare`
+One variable, or a whole recipe, evaluated in several configurations, with what differs.
+
+| Arg | Type | Notes |
+|---|---|---|
+| `name` | string? | a variable, `VAR[flag]` or a function; omitted: every variable set differently |
+| `recipe` | string? | omitted: the global configuration |
+| `machines` | string[] | a machine alone is compared with the configured default |
+| `distros` | string[] | combined with each machine |
+| `mcs` | string[] | multiconfig names; the default configuration comes first |
+
+At most 12 configurations. Each is a normal static evaluation, so the limits of `var` apply.
+A machine without `conf/machine/<m>.conf` along `BBPATH`, or a distro other than `nodistro`
+with neither `conf/distro/<d>.conf` nor `conf/distro/include/<d>.inc`, is an error: these are
+the checks of OE-core's `sanity.bbclass`, and a misspelt name would otherwise look like a
+configuration that sets nothing.
+
+With `name`, the rows are the operations whose status is not the same everywhere, with a
+column per configuration (`-`: the statement's file is not read there). The notes give each
+distinct final value and the words it adds and lacks against the first. When no statement of
+its own differs, a note names the variables it references that do. Equal text of a flagged
+value is reported as uncertain, never as the same.
+
+```
+op	override	loc	snippet	qemux86	boardx
+=	append:boardx	meta-vendor:recipes-core/hello/hello_%.bbappend:5	SRC_URI:append:boardx = " file://boardx.cfg"	inactive	applied
+SRC_URI has 2 different values
+final qemux86: "https://example.org/releases/hello-1.1.tar.gz file://hello.patch file://vendor.patch file://mine.patch"
+final boardx: "https://example.org/releases/hello-1.1.tar.gz file://hello.patch file://vendor.patch file://boardx.cfg file://mine.patch"
+boardx against qemux86: adds file://boardx.cfg
+note: 4 operations with the same status in every configuration not shown (var shows them)
+note: qemux86: MACHINE=qemux86 DISTRO=testdistro; boardx: MACHINE=boardx DISTRO=testdistro
+```
+
+Without `name`, the rows are the variables that are *set* differently: the value differs and
+so do its own operations. `loc` is the first statement whose effect differs, the recipe's own
+files preferred, then classes. Counted in notes instead of listed: variables that differ only
+through the ones they reference, and, with a `recipe`, those only the configuration sets
+differently (a machine's tune variables), which are the same for every recipe. Variants for
+another recipe or tune (`:pn-x`, `:tune-x`) are left out. Where the first value is too long
+for its cell, the others show the words they add and lack.
+
+Checked 2026-12-16 against `bitbake -e` of busybox, curl, zlib, linux-yocto and
+core-image-minimal for qemux86-64 and qemuarm64 (Wrynose, with meta-openembedded): of 3839
+values that differ between the machines, 3671 are exactly BitBake's, 130 are flagged
+uncertain, and 38 are set by python alone, reported as set by no statement.
 
 ### `lint`
 | Arg | Notes |
@@ -1979,6 +2031,95 @@ path	package	recipe	loc
 note: PKGDATA_DIR = <ws>/build/tmp/pkgdata/qemux86 (from the evaluated configuration)
 note: loc is the recipe's FILES:<package> assignment (evaluated for the default machine and distro), else its .bb; paths are FILES_INFO as do_package recorded them
 ```
+
+### `image`
+What is in a built image, why a package is there, and what changed since the build before.
+Reads what a build left (bitbake-semantics.md "Images"); never builds.
+
+| Arg | Type | Notes |
+|---|---|---|
+| `image` | string | the image recipe, evaluated for the default machine and distro |
+| `show` | `"contents"` \| `"why"` \| `"changes"` | default `contents`, or `why` when `package` is given |
+| `package` | string? | `why`: a runtime or recipe-space package name, or a name an installed package provides |
+| `from`, `to` | string? | `changes`: buildhistory revisions; default the last two commits that changed this image's package sizes |
+
+- `contents`: the packages of the image's manifest, largest first (`PKGSIZE`, bytes), with the
+  recipe and the first reason each is installed. 40 rows, the rest under a handle.
+- `why`: the shortest chain from the image to the package, one row per step, each with the
+  statement behind it: the assignment holding the word (followed through `${VAR}` references:
+  `IMAGE_INSTALL via CORE_IMAGE_EXTRA_INSTALL`), for an image feature also where the feature is
+  turned on, and for a dependency the recipe's `RDEPENDS:<pkg>` / `RRECOMMENDS:<pkg>` operation.
+  `added by do_package`: the package data has the dependency and no statement names it (a shared
+  library, usually). `also` rows are the other reasons, up to 10. The first note says how big
+  the package is and which packages are installed only because of it.
+- `changes`: packages added, removed, grown or shrunk (KiB), largest change first, the totals
+  and the root file system's size. Needs `INHERIT += "buildhistory"` in the builds compared.
+
+A package no chain reaches is reported as `not reached from the image's variables`, not
+explained: complementary packages (`dev-pkgs`), locales, and a provider the package manager
+chose leave no edge.
+
+Checked 2026-12-16 on two real builds of `core-image-minimal` (Wrynose, qemux86-64, buildhistory;
+the second with `IMAGE_INSTALL:append = " nano"`): the 41 packages are the manifest's, every size
+agrees with buildhistory's, every dependency given as a reason is in BitBake's `depends.dot` (one
+there under the name the package provides), and `changes` lists the four packages and the sizes
+buildhistory's own diff has.
+
+```
+step	package	because	loc
+1	packagegroup-core-boot	IMAGE_INSTALL	meta:recipes-core/images/core-image-minimal.bb:3
+2	busybox	RDEPENDS of packagegroup-core-boot	meta:conf/distro/include/default-providers.inc:31
+3	busybox-udhcpc	RRECOMMENDS of busybox	meta:recipes-core/busybox/busybox.inc:61
+busybox-udhcpc: 5000 bytes, and brings in no package that nothing else asks for
+```
+
+### `impact`
+Which final values a change changes: an edit before it is made, or the work since a git
+revision. Both sides are ordinary static evaluations; no BitBake is run and nothing in the
+workspace is written.
+
+| Arg | Type | Notes |
+|---|---|---|
+| `edits` | object[] | files as they would be, `{file, ...}` with `file` as `layer:path` (a new file, or `build:conf/local.conf`) and one of `content` (the whole text), `append`, `old` and `new` (`old` must occur once), `delete: true` |
+| `base` | string? | instead of `edits`: a git revision; compared from its merge base with `to`, as a pull request is |
+| `to` | string? | the newer revision; default the working tree, uncommitted and untracked files included |
+| `layer` | string? | with `base`: the layer; default every writable layer |
+| `recipes` | string[] | recipes to compare besides those the change reaches |
+| `machines` | string[] | default the configured machine; with several, a `machines` column |
+
+Rows: recipe, variable, change, and the statement that makes it (`(before)`: the statement that
+is gone). `(configuration)` rows are the global configuration's own. `(recipe)` added or removed,
+`(recipe file)` another version chosen, `(bbappend)` now or no longer applies. Statements are
+compared without their line numbers, so moved lines are no change.
+
+**Which recipes.** Those the changed files reach through `include`, `require`, `inherit` and
+bbappends, in either state, each as BitBake would choose it by name; and those a changed
+configuration statement names (`X:pn-foo`, `PREFERRED_VERSION_foo`). At most 100, the rest
+named in a note. After a configuration change every other recipe may differ too: a note says
+so, and `recipes` asks for them.
+
+**How.** The layers the change touches are copied to a temporary directory, changed there,
+indexed and evaluated (`src/shadow.rs`), so a new bbappend, a new version, `BBMASK` and a layer
+priority count as they would. On OE-core with meta-openembedded that takes about 2 s a call.
+Each recipe's `BBCLASSEXTEND` variants (`zlib-native`, `nativesdk-zlib`) are evaluated with it;
+a change that is the same as the recipe's is listed once, for the recipe. Whether a dependency a
+change adds exists is not checked. Not seen: `conf/bblayers.conf` changes (refused), the order of
+tasks, the contents of patches and other files that are not metadata.
+
+```
+recipe	variable	change	loc	machines
+curl	PACKAGECONFIG	adds nghttp2	meta:recipes-support/curl/curl_8.19.0.bb:220	qemux86-64
+curl	do_install	function changed (uncertain)	meta:recipes-support/curl/curl_8.19.0.bb:221-223	all
+```
+
+Checked 2026-12-16 against `bitbake -e` before and after the same edits were really made
+(OE-core and meta-openembedded Wrynose, qemux86-64; a changed curl recipe, a new zlib
+bbappend, two `local.conf` lines): the 12 recipe rows were all confirmed, none was missing. The
+same for a `zlib` edit with `:class-native` and `:class-nativesdk` lines: the three rows, two of
+them of variants, are BitBake's.
+
+`sous-chef impact --base origin/main --format markdown` writes the same for a pull request
+([ci.md](ci.md), "What a pull request changes").
 
 ## MCP resources
 

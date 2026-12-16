@@ -7,6 +7,32 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+### Added
+
+- `compare` tool: one variable, or every variable of a recipe that is set differently, across
+  machines, distros or multiconfigs, with the statements that make the difference.
+- `image` tool: a built image's packages by size, why a package is in it (the chain of statements
+  from the image to it), and what changed between two builds, from buildhistory.
+- `sous-chef recipe`, `var`, `deps`, `compare` and `image`: the tools of the same names from the shell,
+  without an output budget unless `--budget` gives one.
+- `impact` tool and `sous-chef impact`: the final values a change changes, for edits that are not
+  written or for the work since a git revision; `--format markdown` for a pull request.
+- `layers` names the layers on disk that are not enabled.
+
+### Changed
+
+- Paths in values (`FILE`, `THISDIR`, `FILESPATH`, `LAYERDIR`) have the layer root as `BBLAYERS`
+  writes it, as BitBake's do, also when it leads through a symlink; `BBMASK` is matched against
+  the same text.
+- A variable that a python library function writes (`oe.utils.make_arch_independent(d)` in
+  `allarch.bbclass`) is marked uncertain: `OVERRIDES`, `DEPENDS` and `FILESPATH` of allarch recipes
+  were wrong without a warning. The functions are read from the layers' own `lib/`.
+- `scripts/live-env.sh` and `scripts/differential.sh` work in a locale with a decimal comma.
+- `var` writes `final (uncertain):` when BitBake's value may be another, and one warning for all the
+  anonymous python whose writes cannot be told from its text, instead of one each.
+- `lint --all` no longer reads the table of indexed files once per recipe: 68 s to 44 s on OE-core
+  with meta-openembedded.
+
 ## [0.1.0] - 2026-11-20
 
 The first release: one Rust binary that serves MCP over stdio for Yocto / OpenEmbedded

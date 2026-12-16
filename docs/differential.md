@@ -71,6 +71,36 @@ cargo test --release --test differential -- --ignored --nocapture
   `[build_host]:` line says what was used. `SOUS_CHEF_DIFF_NO_BUILD_HOST=1` measures
   without it.
 
+## Survey (2026-12-16)
+
+`tests/fixtures/differential/survey.ws`: 400 of the 3361 recipes of OE-core, meta-poky and
+meta-openembedded (Wrynose, qemux86-64, `poky`), one at least for every class a recipe inherits
+by name, recipes with anonymous python of their own, and an even sample of the rest. Parse only,
+about 5 s per recipe, in a build directory of its own (`oe/build-survey`, with the `bblayers.conf`
+of `oe/build`):
+
+```sh
+SOUS_CHEF_DIFF_WS=survey scripts/differential.sh
+cargo test --release --test differential differential_survey -- --ignored --nocapture
+```
+
+BitBake gave values for 362; most of the others it skips in this configuration. Of 12381 values:
+
+| | first run | after the fix |
+|---|---|---|
+| equal | 11872 | 11838 |
+| flagged, and different | 467 | 534 |
+| known gap (`python-at-parse`) | 9 | 9 |
+| **wrong without a flag** | **33** | **0** |
+| equal, but flagged | 315 | 354 |
+
+The 33 were `OVERRIDES`, `FILESPATH` and `DEPENDS` of 12 allarch recipes: `allarch.bbclass` hands
+`d` to `oe.utils.make_arch_independent`, whose writes were not looked at (bitbake-semantics.md,
+"Python library functions"). The 9 are `RDEPENDS:<pn>` that python alone sets; `var` says
+`final (uncertain): ... is not set` for them. Most flags have few causes: the python of
+`TARGET_OS` (`ABIEXTENSION`), `pypi_src_uri(d)`, `base_set_filespath`. `classes.tsv` of the
+recorded results lists only what differs.
+
 ## Other releases: Scarthgap and Kirkstone (acc-releases)
 
 Measured on 2026-11-19 on the release workspaces of `scripts/release-env.sh`: OE-core,

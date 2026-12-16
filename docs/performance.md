@@ -11,7 +11,7 @@ T8.2) and the hooks (`hook::BUDGET`) set.
   meta-kiss-ti), 1784 indexed files (1035 `.bb`, 20 `.bbappend`, 383 `.inc`, 242 `.bbclass`,
   104 `.conf`). This is OE-core plus a BSP layer and two small product layers; it does not
   contain meta-openembedded (the milestone asks for poky + meta-openembedded, which is
-  several times larger; see "Not measured").
+  several times larger; see "meta-openembedded scale").
 - **Machine:** AMD Ryzen 9 5900HS laptop CPU (8 cores, 16 threads), 15 GiB RAM, NVMe SSD,
   btrfs, Linux 7.2 (Arch-based). The source files were in the page cache (they had just been
   parsed by BitBake), so "cold" below means a cold sous-chef index or evaluation cache, not
@@ -126,8 +126,48 @@ linted). The kas build of the live environment, re-run for this document at `8f6
 without BitBake: `sous-chef lint` on the writable layers 0.14 s wall time (13 files),
 `lint --all` 14.3 s (1719 files, 647 findings).
 
-Not measured yet: meta-openembedded scale, a disk-cold run, authoritative `var`, the
-`bitbake`, `log`, `slice` and `scaffold` tools, the edit hook on a new file.
+Not measured yet: a disk-cold run, authoritative `var`, the `bitbake`, `log`, `slice` and
+`scaffold` tools, the edit hook on a new file. (meta-openembedded scale was: next section.)
+
+## meta-openembedded scale (2026-12-16)
+
+Two workspaces on one machine, not comparable with the tables above (AMD Ryzen 9 9950X,
+16 cores, 62 GiB RAM, files and caches on tmpfs, Linux 7.3):
+
+- **OE-core**: OE-core Wrynose `1dc4b90`, meta-poky and meta-yocto-bsp `e941c69`, BitBake 2.18
+  `6e260eb`; 1625 indexed files.
+- **+ meta-openembedded**: the same with the ten layers of meta-openembedded `e720cf7`; 4260
+  indexed files, 3399 `.bb` in the checkouts (951 without meta-openembedded).
+
+Release build, whole-process wall time of the command (process start, workspace discovery
+and a refresh included; a running server does not pay the first two). Median / worst of 7
+runs; 10 for the refresh, 3 for the empty cache, 1 for `lint --all`.
+
+| Command | OE-core | + meta-openembedded |
+|---|---|---|
+| `index`, empty cache | 419 / 421 ms | 970 / 985 ms |
+| `index`, nothing changed | 8 / 9 ms | 21 / 24 ms |
+| `var SRC_URI curl` | 46 / 48 ms | 80 / 82 ms |
+| `recipe curl` | 46 / 47 ms | 82 / 84 ms |
+| `deps curl` | 245 / 247 ms | 291 / 295 ms |
+| `deps zlib --kind reverse` | 43 / 45 ms | 79 / 82 ms |
+| `deps virtual/kernel --kind providers` | 155 / 156 ms | 196 / 200 ms |
+| `compare busybox SRC_URI`, 2 machines | 79 / 83 ms | 121 / 122 ms |
+| `compare busybox`, 2 machines | 105 / 106 ms | 145 / 146 ms |
+| `compare -`, 4 machines | 173 / 176 ms | 220 / 223 ms |
+| `hook`, Read of the curl recipe | 2 / 2 ms | 2 / 3 ms |
+| `hook`, Edit of the curl recipe | 4 / 5 ms | 7 / 7 ms |
+| `lint --all` | 10.6 s | 47.6 s (2026-12-16; 43.9 s before the python library functions were read) |
+
+The index is 11.6 and 24.3 MiB; `lint --all` peaks at 81 MiB of memory on the larger one.
+Every target of the milestone holds at this size.
+
+**Fixed on the way.** `lint --all` took 68.0 s on the larger workspace (12.5 s on OE-core):
+every evaluation read and hashed the table of all indexed files again, 6 ms per recipe and
+growing with the workspace (20 of the 48 s of one recipe rule). The table is now kept until
+the index or the layers change (`Index::memo`); the findings are byte for byte the same. The
+rest is about 8 ms of evaluation per recipe, one recipe at a time, and grows with the number of
+recipes only.
 
 ## After the later rounds (w9-final, 2026-11-18)
 
@@ -171,9 +211,6 @@ files configured took 15.4 s (lint 15.0 s of it).
 
 ## Not measured
 
-- poky + meta-openembedded (the milestone's reference workspace): not present in the live
-  environment's bitbake-setup build (meta-openembedded is fetched but not in `BBLAYERS`).
-  Adding it would need a change to the build's `bblayers.conf`, which was not made.
 - A disk-cold run (dropping the page cache needs root).
 - `var` with `authoritative: true` (runs BitBake) and the `bitbake`, `log`, `slice` and
   `scaffold` tools.

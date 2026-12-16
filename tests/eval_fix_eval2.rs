@@ -470,7 +470,7 @@ async fn var_final(f: &ToolFx, name: &str) -> String {
     .await
     .unwrap();
     out.lines()
-        .find(|l| l.starts_with("final:"))
+        .find(|l| l.starts_with("final:") || l.starts_with("final (uncertain):"))
         .unwrap_or_else(|| panic!("no final line: {out}"))
         .to_string()
 }

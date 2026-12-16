@@ -24,6 +24,8 @@ It needs no build environment for lookups; it uses BitBake only when asked to ru
   parse order, which apply for a machine and distro, and the result (`var`; BitBake's own
   with `authoritative: true`). The `OVERRIDES` chain and overrides that match nothing, such
   as a misspelt machine (`overrides`).
+- **What differs between machines.** One variable, or a whole recipe, across machines, distros
+  or multiconfigs, with the statements that make the difference (`compare`).
 - **Dependencies and providers.** Build, runtime and `PACKAGECONFIG` dependencies, reverse
   dependencies, which recipe provides `virtual/kernel` and why (`deps`); layers,
   priorities, shadowed recipes, which bbappend applies to what (`layers`).
@@ -46,6 +48,11 @@ It needs no build environment for lookups; it uses BitBake only when asked to ru
 - **Which package ships this file?** From an existing build's package data: the
   package, its recipe and the `FILES` assignment; a package's files, version and runtime
   dependencies (`pkgdata`).
+- **What is in an image, and why.** A built image's packages by size, the chain of statements
+  that brings a package in, and what changed between two builds (`image`).
+- **What a change does, before it is made.** The final values that differ with an edit, or
+  between a branch and its base, for the recipes it reaches; also as Markdown for a pull
+  request (`impact`).
 - **Audit a build repository**: one findings report over every layer (`audit`,
   `sous-chef audit`).
 - **Diff a layer between two revisions**, and see which of your bbappends no longer apply
@@ -157,7 +164,9 @@ product layers; [docs/performance.md](docs/performance.md), "After the later rou
 the first index build takes 1.2 s; the refresh every tool call starts with takes 19 ms
 when nothing changed; `var SRC_URI recipe=curl` answers in 29 ms; the Grep, Read and Edit
 hooks take 4.6, 3.5 and 9.2 ms (process wall time, against a 150 ms budget).
-meta-openembedded scale was not measured.
+With OE-core and all ten
+meta-openembedded layers (4260 files), on a faster machine: first index 1.0 s, refresh 21 ms,
+`sous-chef var SRC_URI curl` 80 ms as a whole process, `lint --all` 44 s.
 
 ### What it does not do
 
@@ -422,9 +431,17 @@ workspace").
 | `sous-chef lint [TARGET] [--rule ID]... [--severity S] [--fail-on S] [--format text\|json\|sarif\|github] [--all] [--as-release R [--only-release]] [--migrate-to R] [--baseline FILE \| --write-baseline FILE]` | Lints a recipe, pointer, layer or path; default the writable layers and the build configuration (`--all`: every layer). `--as-release` also checks against a release the layers do not claim; `--migrate-to` prints the migration report; SARIF, annotations and the baseline are for CI ([docs/ci.md](docs/ci.md)). Exit status 0 clean, 1 a finding at or above `--fail-on` (default `error`; with `--baseline`, a new one), 2 lint could not run |
 | `sous-chef audit [ROOT] [--format md\|json] [--output FILE] [--migrate-to R]` | Writes one findings report for a whole build repository: every layer under ROOT (default: the working directory), enabled or not, with git facts, releases, layer structure, lint findings of every layer and parse problems (`--migrate-to`: plus section 7, the migration report of the writable layers). Read-only; takes about as long as `lint --all` (15 s on the live workspace), progress on stderr. Exit status 0 when the report was written, 2 when it could not be |
 | `sous-chef diff LAYER FROM [TO] [--recipe PN] [--all] [--format text\|json] [--output FILE]` | The `diff` tool's whole table (or the whole diff as JSON) between two revisions of the layer's repository; `TO` defaults to the working tree. Read-only (no checkout, no fetch); under a second for every recipe of OE-core. Exit status 0 when the diff was produced, 2 when it could not be |
+| `sous-chef recipe NAME [--show VIEW] [--mc MC]`, `sous-chef var NAME [RECIPE] [--machine M] [--distro D] [--mc MC] [--flags]`, `sous-chef deps RECIPE [--kind KIND] [--depth N] [--mc MC]` | The `recipe`, `var` and `deps` tools from the shell |
+| `sous-chef compare RECIPE [NAME] [--machines A,B] [--distros A,B] [--mcs A,B]` | The `compare` tool from the shell; `-` as RECIPE is the global configuration |
+| `sous-chef image IMAGE [PACKAGE] [--changes [--from REV] [--to REV]]` | The `image` tool from the shell: an image's packages, why PACKAGE is in it, or what changed between builds |
+| `sous-chef impact --base REV [--to REV] [--layer L] [--machines A,B] [--format text\|json\|markdown]`, `sous-chef impact --edit layer:path=NEWFILE` | The `impact` tool from the shell: the final values a branch or an edit changes |
 | `sous-chef hook` | Claude Code hook: reads one event on stdin, writes nothing or one response object; always exits 0 |
 
 Global flags: `--build-dir DIR`, `--config FILE`, `--layer DIR` (repeatable).
+
+The lookup commands (`recipe`, `var`, `deps`, `compare`, `image`) print the whole answer unless
+`--budget TOKENS` is given, and take `--format json`. Exit status 0 when answered, 2 when
+not (an unknown recipe or machine).
 
 ### Migrating a layer
 
@@ -577,6 +594,7 @@ runs BitBake. `status` shows the setting.
 | `class` | Which class file wins, its interface and tasks; who inherits it |
 | `layers` | Layers, priorities and compatibility; shadowed recipes and classes; bbappend matches; compatibility, dependency and order problems |
 | `deps` | Build, runtime and `PACKAGECONFIG` dependencies; reverse dependencies; providers; cross-configuration (`mcdepends`) dependencies |
+| `compare` | A variable, or every variable set differently, across machines, distros or multiconfigs, and the statements that make the difference |
 | `lint` | Convention, syntax and release findings for a recipe, file, layer or the workspace, and what was checked; fixes (`fix`, `fix_suggested`, `write`), another release (`as_release`, `only_release`), a migration report (`migrate_to`); MCP progress per file if the client asks for it |
 | `scaffold` | A new recipe, bbappend, layer or class, or an `.inc` split, as a dry run or written; or where a change belongs |
 | `bitbake` | Runs bitbake, devtool or bitbake-layers as a background job, in the build environment (init script, bitbake-setup or kas); poll with `op=status`, or pass `wait` to answer when it ends, with MCP progress notifications meanwhile if the client asks for them |
@@ -587,6 +605,8 @@ runs BitBake. `status` shows the setting.
 | `diff` | Statement-level diff of a layer's recipes between two git revisions (variables, tasks, inherits, `SRC_URI` entries, version renames, changed classes) and which of your bbappends no longer apply, apply to another version or carry patches on changed source; read-only, no checkout |
 | `sigs` | Why a task re-ran: a digest of `bitbake-diffsigs` (root-cause variables with the pointer of the assignment that sets them, the dependency path, taints), full output under a handle; builds nothing |
 | `pkgdata` | From a build's package data: which package ships a file (with the recipe's `FILES` assignment), a package's files, its recipe, a recipe's packages, a package's version, size and runtime dependencies; builds nothing |
+| `image` | From a build: an image's packages by size, why a package is in it (the chain of statements, with pointers), what changed between two builds (buildhistory); builds nothing |
+| `impact` | The final values a change changes, for the recipes it reaches: edits that are not written, or the work since a git revision |
 
 Every argument and output format is in [docs/mcp-tools.md](docs/mcp-tools.md); the lint
 rules are in [docs/lint-rules.md](docs/lint-rules.md). The server also offers the resources

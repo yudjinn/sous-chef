@@ -836,6 +836,14 @@ in all three, for acc-unfollowed (`kiss-image` `DEPENDS` was wrong and unflagged
   certainly unset is not renamed by BitBake either (`d.expand` leaves `${X}`, the key does
   not change): `RDEPENDS:${KERNEL_PACKAGE_NAME}-base` outside kernel recipes flags nothing.
 
+- **Python library functions** (`oe.utils.make_arch_independent(d)` in `allarch.bbclass`): when
+  anonymous python, a `def` it calls, or a handler run during the parse hands `d` to a function
+  of a module in a layer's `lib/`, the names that function writes by literal (and those of the
+  functions of its module it calls) are flagged like the caller's own writes, at the point
+  BitBake runs the caller, so no include or inherit decision depends on them
+  (`Replay::library_writes`). The module is read from the layers as they are; with several
+  copies the writes of each count.
+
 - **Event handlers run during the parse** (`addhandler`; `ast.finalize` fires
   `RecipePreFinalise`, `RecipePreDeferredInherits`, `RecipePostKeyExpansion` and
   `RecipeParsed` on the recipe's datastore; `bb.event.fire` calls a handler without
@@ -1676,8 +1684,12 @@ Checked against BitBake `master` 2026-11 (`lib/bb/cookerdata.py` `parseConfigura
   are not applied" (`ReplayNotes::target_notes`, printed by `var`, `overrides`, `deps` and
   the evaluated `recipe` views).
 
-sous-chef differences (in `replay.rs`): `LAYERDIR` is the canonical layer root, not the
-`BBLAYERS` text. `expandVarref` is done by replacing the reference inside each stored piece
+`LAYERDIR` is the `BBLAYERS` word itself, with only a trailing `/` removed (`cookerdata.py`):
+symlinks and `..` stay, and so they do in `FILE`, `THISDIR`, `FILESPATH` and the paths `BBMASK`
+is searched in. sous-chef keeps that text for values (`Layer::written`) and finds files under
+the resolved root (`Workspace::real_path`). A relative `BBLAYERS` word gives the resolved root.
+
+sous-chef differences (in `replay.rs`): `expandVarref` is done by replacing the reference inside each stored piece
 (value, `??=` default, `:append` / `:prepend` / `:remove` texts) rather than folding the
 appends into the value; final values are the same except where an override variant would
 have been detached. `PN`, `PV`, `BPN`, `FILE_DIRNAME` and `THISDIR` are computed as above
@@ -3821,3 +3833,27 @@ against BitBake's behaviour or output:
 - File-name order: for a longer invalid UTF-8 sequence, that Rust's and Python's decoders
   find the same invalid bytes (both follow the Unicode "maximal subpart" rule; not
   separately checked).
+
+## Images
+
+What the `image` tool relies on (OE-core Wrynose `1dc4b90`).
+
+- **What is asked for.** `classes-recipe/image.bbclass`: `PACKAGE_INSTALL ?= "${IMAGE_INSTALL}
+  ${ROOTFS_BOOTSTRAP_INSTALL} ${FEATURE_INSTALL}"`; `FEATURE_INSTALL` is the words of
+  `FEATURE_PACKAGES_<f>` for each word `f` of `IMAGE_FEATURES` without the `[optional]` flag
+  (`lib/oe/packagegroup.py` `required_packages`); those with it go to `FEATURE_INSTALL_OPTIONAL`
+  and so to `PACKAGE_INSTALL_ATTEMPTONLY`. `LINGUAS_INSTALL` is installed too (the class adds it
+  to the image's `RDEPENDS`). `IMAGE_FEATURES` gets `EXTRA_IMAGE_FEATURES` in `bitbake.conf`.
+- **What was installed.** `classes-recipe/rootfs-postcommands.bbclass` `write_image_manifest`
+  writes `format_pkg_list(pkgs, "ver")` (`lib/oe/utils.py`: `<package> <arch> <version>` per
+  line, sorted, runtime names) to `IMAGE_MANIFEST`, deployed as
+  `${DEPLOY_DIR_IMAGE}/${IMAGE_LINK_NAME}.manifest`.
+- **Why.** The package manager resolves `RDEPENDS` and `RRECOMMENDS` as `do_package` left them
+  (runtime names after `runtime_mapping_rename`, shared-library dependencies added), which is
+  what the package data records. Complementary packages (`IMAGE_INSTALL_COMPLEMENTARY`) are
+  matched by glob after that and depend on nothing that names them.
+- **Over time.** `classes/buildhistory.bbclass` writes, in
+  `${BUILDHISTORY_DIR}/images/${MACHINE_ARCH}/${TCLIBC}/${IMAGE_BASENAME}`,
+  `installed-package-sizes.txt` (`<n>\tKiB\t<package>`, `PKGSIZE` rounded to KiB by
+  `oe-pkgdata-util read-value`) and `image-info.txt` (`IMAGESIZE = <KiB>`, `du -ks` of the root
+  file system), and commits them after the build unless `BUILDHISTORY_COMMIT` is not `"1"`.

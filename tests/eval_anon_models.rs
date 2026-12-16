@@ -248,3 +248,41 @@ fn other_texts_and_uncertain_inputs_stay_flagged() {
         "{causes}"
     );
 }
+
+/// A class of the same name in a layer that comes first on `BBPATH` is the one that counts:
+/// its statements are evaluated, and a function changed there is never answered with the
+/// OE-core text's writes.
+#[test]
+fn an_overriding_class_is_the_one_evaluated() {
+    let recipe =
+        "LICENSE = \"CLOSED\"\nOECMAKE_GENERATOR = \"Ninja\"\nDEPENDS = \"zlib\"\ninherit cmake\n";
+    let stock = format!("CLASS_FROM = \"stock\"\n{}", model_text("cmake"));
+    let ours = stock
+        .replace("stock", "ours")
+        .replace(" ninja-native", " ninja-native our-tool-native");
+    let with = |ours: Option<&str>| {
+        let fx = build(|root| {
+            // BBLAYERS: meta-core, meta-vendor, meta-mine.
+            write(root, "meta-mine/classes/cmake.bbclass", &stock);
+            if let Some(text) = ours {
+                write(root, "meta-vendor/classes/cmake.bbclass", text);
+            }
+            write(root, "meta-mine/recipes-app/amo/amo_1.0.bb", recipe);
+        });
+        let ds = eval(&fx, "amo");
+        (
+            ds.value("CLASS_FROM").unwrap().text,
+            ds.value("DEPENDS").unwrap(),
+        )
+    };
+    let (from, depends) = with(None);
+    assert_eq!(from, "stock");
+    assert!(!depends.unevaluated_python, "{depends:?}");
+    assert_eq!(depends.text, "zlib ninja-native");
+
+    // The function changed: our class, and DEPENDS flagged instead of the stock answer.
+    let (from, depends) = with(Some(&ours));
+    assert_eq!(from, "ours");
+    assert!(depends.unevaluated_python, "{depends:?}");
+    assert_eq!(depends.text, "zlib");
+}

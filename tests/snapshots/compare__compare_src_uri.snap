@@ -1,0 +1,12 @@
+---
+source: tests/compare.rs
+expression: out
+---
+op	override	loc	snippet	qemux86	boardx
+=	append:boardx	meta-vendor:recipes-core/hello/hello_%.bbappend:5	SRC_URI:append:boardx = " file://boardx.cfg"	inactive	applied
+SRC_URI has 2 different values
+final qemux86: "https://example.org/releases/hello-1.1.tar.gz file://hello.patch file://vendor.patch file://mine.patch"
+final boardx: "https://example.org/releases/hello-1.1.tar.gz file://hello.patch file://vendor.patch file://boardx.cfg file://mine.patch"
+boardx against qemux86: adds file://boardx.cfg
+note: 4 operations with the same status in every configuration not shown (var shows them)
+note: qemux86: MACHINE=qemux86 DISTRO=testdistro; boardx: MACHINE=boardx DISTRO=testdistro

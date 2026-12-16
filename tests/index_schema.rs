@@ -13,6 +13,7 @@ fn layer(name: &str, root: &Path) -> Layer {
     Layer {
         name: name.into(),
         root: root.to_path_buf(),
+        written: root.to_path_buf(),
         collections: vec![name.into()],
         priority: 5,
         compat: vec![],

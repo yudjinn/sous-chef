@@ -1,0 +1,50 @@
+
+## Files in the history (11224 variables without overrides; same set of files: 11213)
+
+### Files only in BitBake's history (file, count, first uses)
+{{LIVE}}/oe/openembedded-core/meta/classes-recipe/go-mod.bbclass	1	tailscale:GOBUILDFLAGS
+{{LIVE}}/oe/openembedded-core/meta/classes-recipe/go.bbclass	7	tailscale:DEPENDS tailscale:B tailscale:GOBUILDFLAGS tailscale:GO_EXTRA_LDFLAGS
+{{LIVE}}/oe/openembedded-core/meta/classes-recipe/update-rc.d.bbclass	1	tailscale:DEPENDS
+{{LIVE}}/oe/openembedded-core/meta/classes-recipe/vala.bbclass	2	networkmanager:DEPENDS networkmanager:FILES
+### Files only in the static history (file, count, first uses)
+{{LIVE}}/oe/openembedded-core/meta/conf/machine/include/qemu.inc	1	buildtools-tarball:RDEPENDS
+{{LIVE}}/oe/openembedded-core/meta/recipes-core/packagegroups/packagegroup-base.bb	1	packagegroup-base:DEPENDS
+
+## Layers (bitbake-layers show-layers vs Workspace::discover)
+bitbake: 13 layers, static: 13 layers
+same	core	{{LIVE}}/oe/openembedded-core/meta	5	| static: Some(("core", "{{LIVE}}/oe/openembedded-core/meta", 5))
+same	yocto	{{LIVE}}/oe/meta-yocto/meta-poky	5	| static: Some(("yocto", "{{LIVE}}/oe/meta-yocto/meta-poky", 5))
+same	yoctobsp	{{LIVE}}/oe/meta-yocto/meta-yocto-bsp	5	| static: Some(("yoctobsp", "{{LIVE}}/oe/meta-yocto/meta-yocto-bsp", 5))
+same	filesystems-layer	{{LIVE}}/oe/meta-openembedded/meta-filesystems	5	| static: Some(("filesystems-layer", "{{LIVE}}/oe/meta-openembedded/meta-filesystems", 5))
+same	gnome-layer	{{LIVE}}/oe/meta-openembedded/meta-gnome	5	| static: Some(("gnome-layer", "{{LIVE}}/oe/meta-openembedded/meta-gnome", 5))
+same	meta-initramfs	{{LIVE}}/oe/meta-openembedded/meta-initramfs	5	| static: Some(("meta-initramfs", "{{LIVE}}/oe/meta-openembedded/meta-initramfs", 5))
+same	multimedia-layer	{{LIVE}}/oe/meta-openembedded/meta-multimedia	5	| static: Some(("multimedia-layer", "{{LIVE}}/oe/meta-openembedded/meta-multimedia", 5))
+same	networking-layer	{{LIVE}}/oe/meta-openembedded/meta-networking	5	| static: Some(("networking-layer", "{{LIVE}}/oe/meta-openembedded/meta-networking", 5))
+same	openembedded-layer	{{LIVE}}/oe/meta-openembedded/meta-oe	5	| static: Some(("openembedded-layer", "{{LIVE}}/oe/meta-openembedded/meta-oe", 5))
+same	perl-layer	{{LIVE}}/oe/meta-openembedded/meta-perl	5	| static: Some(("perl-layer", "{{LIVE}}/oe/meta-openembedded/meta-perl", 5))
+same	meta-python	{{LIVE}}/oe/meta-openembedded/meta-python	5	| static: Some(("meta-python", "{{LIVE}}/oe/meta-openembedded/meta-python", 5))
+same	webserver	{{LIVE}}/oe/meta-openembedded/meta-webserver	5	| static: Some(("webserver", "{{LIVE}}/oe/meta-openembedded/meta-webserver", 5))
+same	xfce-layer	{{LIVE}}/oe/meta-openembedded/meta-xfce	5	| static: Some(("xfce-layer", "{{LIVE}}/oe/meta-openembedded/meta-xfce", 5))
+
+## bbappend order (bitbake-layers show-appends vs query::appends_for)
+listed twice by show-appends (second listing skipped): ["linux-yocto_6.18.bb"]
+same	base-files_3.0.14.bb	1 bbappend(s)
+same	busybox_1.37.0.bb	1 bbappend(s)
+same	formfactor_0.0.bb	1 bbappend(s)
+same	linux-yocto-dev.bb	1 bbappend(s)
+same	linux-yocto_6.18.bb	1 bbappend(s)
+same	packagegroup-meta-oe.bb	5 bbappend(s)
+same	psplash_git.bb	1 bbappend(s)
+same	xserver-xf86-config_0.1.bb	1 bbappend(s)
+
+## Recipe files (index vs workspace::resolve::recipe_files)
+indexed .bb: 3399; matched by BBFILES: 3394
+indexed but not matched by BBFILES: {{LIVE}}/oe/openembedded-core/meta/lib/bblayers/templates/example.bb (evaluate("example"): error: not found: recipe example; list recipes with the recipe tool)
+indexed but not matched by BBFILES: {{LIVE}}/oe/meta-openembedded/meta-gnome/dynamic-layers/meta-security/recipes-gnome/gnome-remote-desktop/gnome-remote-desktop_49.1.bb (evaluate("gnome-remote-desktop"): error: not found: recipe gnome-remote-desktop; list recipes with the recipe tool)
+indexed but not matched by BBFILES: {{LIVE}}/oe/meta-openembedded/meta-gnome/dynamic-layers/meta-virtualization/recipes-gnome/gnome-boxes/gnome-boxes_49.0.bb (evaluate("gnome-boxes"): error: not found: recipe gnome-boxes; list recipes with the recipe tool)
+indexed but not matched by BBFILES: {{LIVE}}/oe/meta-openembedded/meta-oe/dynamic-layers/selinux/recipes-devtool/android-tools/android-tools-conf_1.0.bb (evaluate("android-tools-conf"): succeeds, FILE = "{{LIVE}}/oe/meta-openembedded/meta-oe/recipes-devtools/android-tools/android-tools-conf_1.0.bb")
+indexed but not matched by BBFILES: {{LIVE}}/oe/meta-openembedded/meta-oe/dynamic-layers/selinux/recipes-devtool/android-tools/android-tools_29.0.6.r14.bb (evaluate("android-tools"): succeeds, FILE = "{{LIVE}}/oe/meta-openembedded/meta-oe/recipes-devtools/android-tools/android-tools_5.1.1.r37.bb")
+
+## Configuration without an explicit machine and distro
+MACHINE = Some(Value { text: "qemux86-64", unevaluated_python: false, unresolved: [] })
+DISTRO = Some(Value { text: "poky", unevaluated_python: false, unresolved: [] })

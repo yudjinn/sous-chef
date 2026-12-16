@@ -1217,6 +1217,13 @@ fn differential_kirkstone() {
     release("kirkstone");
 }
 
+/// A wide sample of OE-core and meta-openembedded (docs/differential.md, "Survey").
+#[test]
+#[ignore = "needs the live environment: set SOUS_CHEF_LIVE and run with --ignored"]
+fn differential_survey() {
+    release("survey");
+}
+
 fn run(live: &Path, w: &Ws) {
     ensure_dumps(live, w);
     let (ws, idx) = workspace(w);
@@ -1499,6 +1506,15 @@ fn run(live: &Path, w: &Ws) {
     let mut classes = String::from("recipe\tvariable\tclass\tcause\n");
     for res in &results {
         for row in &res.rows {
+            // The survey is large: only what differs is recorded.
+            if w.name == "survey"
+                && matches!(
+                    row.class,
+                    Class::Equal | Class::EqualWs | Class::Unset | Class::NotPrinted
+                )
+            {
+                continue;
+            }
             let _ = writeln!(
                 classes,
                 "{}\t{}\t{}\t{}",

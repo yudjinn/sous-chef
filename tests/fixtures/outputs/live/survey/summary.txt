@@ -1,0 +1,444 @@
+# Differential report: static evaluation vs bitbake -e
+
+workspace survey: release wrynose (LAYERSERIES_CORENAMES), MACHINE qemux86-64, DISTRO poky
+
+[build_host]: arch = "x86_64", os = "linux"
+
+recipe	compared	equal	equal-ws	flagged	gap	bug	unset-both	not-printed	note
+adcli	31	31	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+alsa-state	33	32	0	1	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+android-tools-conf	28	27	0	1	0	0	3	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+apache-websocket	32	32	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+aufs-util	34	34	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+autoconf	33	33	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+avahi	45	45	0	0	0	0	7	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
+b4	27	23	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+barebox	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'barebox'\nbarebox was skipped: PREFERRED_PROVIDER_virtual/bootloader set to u-boot, not barebox
+baremetal-helloworld	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'baremetal-helloworld'\nbaremetal-helloworld was skipped: incompatible with host x86_64-poky-linux (not in COMPATIBLE_HOST)
+bcu	32	32	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+bindfs	30	30	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+binutils-crosssdk	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'binutils-crosssdk'. Close matches:\n  binutils-cross-x86_64
+blueman	34	32	0	2	0	0	1	0	anonymous python 13 (8 opaque); unfollowed references 0; partly followed 0
+bpftool	31	31	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+build-appliance-image	42	37	0	5	0	0	3	0	anonymous python 21 (14 opaque); unfollowed references 0; partly followed 0
+buildtools-tarball	42	42	0	0	0	0	3	0	anonymous python 14 (9 opaque); unfollowed references 0; partly followed 0
+busybox-inittab	33	32	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+cantarell-fonts	31	22	0	8	1	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+catfish	31	30	0	1	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+cbindgen	29	28	0	1	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+ccid	29	29	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+cgdb	32	32	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+cheese	31	29	0	1	1	0	2	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+chrpath	31	31	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+cim-schema-final	31	31	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+clang-cross	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'clang-cross'. Close matches:\n  clang-cross-x86_64\n  crash-cross
+clight	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'clight'\nclight was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'systemd polkit'
+cmake	37	36	0	1	0	0	1	0	anonymous python 11 (6 opaque); unfollowed references 0; partly followed 0
+cmatrix	28	28	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+cmocka	32	32	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+connman	71	71	0	0	0	0	1	0	anonymous python 14 (10 opaque); unfollowed references 0; partly followed 0
+core-image-initramfs-boot	35	34	0	1	0	0	3	0	anonymous python 19 (14 opaque); unfollowed references 0; partly followed 0
+core-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'core-image-ptest'\ncore-image-ptest was skipped: No class extension set
+core-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+core-image-rt	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'core-image-rt'\ncore-image-rt was skipped: Set PREFERRED_PROVIDER_virtual/kernel to linux-yocto-rt to enable it
+core-image-rt-sdk	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'core-image-rt-sdk'\ncore-image-rt-sdk was skipped: Set PREFERRED_PROVIDER_virtual/kernel to linux-yocto-rt to enable it
+core-image-tiny-initramfs	37	36	0	1	0	0	3	0	anonymous python 19 (14 opaque); unfollowed references 0; partly followed 0
+coreutils	46	46	0	0	0	0	3	0	anonymous python 13 (9 opaque); unfollowed references 0; partly followed 0
+corosync	38	38	0	0	0	0	1	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+crash-cross-canadian	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'crash-cross-canadian'. Close matches:\n  clang-cross-canadian-x86-64\n  crash-cross-canadian-x86-64\n  rust-cross-canadian-x86-64
+cross-localedef-native	37	37	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+crow	31	31	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+dbench	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+dfu-util-native	30	30	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+directfb-examples	28	28	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+dnf-plugin-tui	29	29	0	0	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+docbook-xml-dtd4	31	23	0	8	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+dool	30	30	0	0	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+edac-utils	33	33	0	0	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+editorconfig-core-c	30	30	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+etcd	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'etcd'\netcd was skipped: Recipe will be skipped because: QA Issue: task do_compile has network enabled
+evince	34	31	0	3	0	0	1	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+evolution-data-server	37	35	0	2	0	0	0	0	anonymous python 12 (6 opaque); unfollowed references 0; partly followed 0
+fex	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'fex'\nfex was skipped: incompatible with host x86_64-poky-linux (not in COMPATIBLE_HOST)
+fftw	34	34	0	0	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+figlet	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+file-roller	32	30	0	1	1	0	1	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+fmt	31	31	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+folks	30	30	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+font-alias	36	26	0	10	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+freeradius	67	65	0	2	0	0	1	0	anonymous python 15 (12 opaque); unfollowed references 0; partly followed 0
+fvwm	36	36	0	0	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+gcompat	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'gcompat'\ngcompat was skipped: incompatible with host x86_64-poky-linux (not in COMPATIBLE_HOST)
+gdb	38	38	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+gdk-pixbuf	42	42	0	0	0	0	1	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+gdm	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'gdm'\ngdm was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'systemd pam polkit'
+geany-plugins	77	77	0	0	0	0	2	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+geary	34	32	0	2	0	0	1	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+gedit	35	33	0	2	0	0	2	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+geoip-perl	34	32	0	2	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+geoipupdate	29	29	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ghostscript	35	34	0	1	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+gjs	33	33	0	0	0	0	3	0	anonymous python 13 (9 opaque); unfollowed references 0; partly followed 0
+glib-networking	35	35	0	0	0	0	1	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+glibc-testsuite	97	89	0	8	0	0	10	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+glibmm-2.68	33	33	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+glmark2	32	32	0	0	0	0	2	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+glog	33	33	0	0	0	0	0	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+gnome-chess	33	31	0	1	1	0	2	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+gnome-photos	30	29	0	1	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+gnome-session	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'gnome-session'\ngnome-session was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'systemd'
+gnu-efi	35	34	0	1	0	0	4	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+go	60	50	0	10	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+gparted	33	33	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+gpsd	47	47	0	0	0	0	4	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+grub	50	50	0	0	0	0	1	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+grub-bootconf	32	31	0	1	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+grub-efi	45	44	0	1	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+grubby	35	35	0	0	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+gsound	27	27	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+gstd	34	34	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+gtk-vnc	33	33	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+gtkmm3	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+gupnp-igd	27	27	0	0	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+heaptrack	32	32	0	0	0	0	3	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+hicolor-icon-theme	30	21	0	9	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+hstr	29	29	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ibus-native	30	30	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+init-system-helpers	35	35	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+initramfs-debug-image	32	21	0	11	0	0	3	0	anonymous python 20 (14 opaque); unfollowed references 0; partly followed 1
+initramfs-kexecboot-image	36	25	0	11	0	0	3	0	anonymous python 20 (14 opaque); unfollowed references 0; partly followed 1
+initramfs-kexecboot-klibc-image	36	25	0	11	0	0	3	0	anonymous python 21 (14 opaque); unfollowed references 0; partly followed 1
+inputattach-config	26	25	0	1	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+kexec-tools-klibc	36	35	0	1	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+keymaps	36	36	0	0	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+klcc-cross	41	41	0	0	0	0	4	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+kmod	39	39	0	0	0	0	4	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+kmscube	34	34	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+kpatch	34	34	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+krb5	59	57	0	2	0	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+lapack	34	34	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+lcms	29	29	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+leancrypto	38	38	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+leptonica	30	30	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+less	34	34	0	0	0	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+libauthen-radius-perl	32	30	0	2	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libburn	28	28	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libcapture-tiny-perl	33	31	0	2	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libcoap	35	34	0	1	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+libcomps	33	33	0	0	0	0	1	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+libcupsfilters	28	28	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libdbd-sqlite-perl	33	30	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libdbi-perl	32	30	0	2	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libdnet	33	33	0	0	0	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+libdvbpsi	27	27	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libdvdnav	28	28	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libebml	29	29	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+libfann	31	31	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+libhtml-parser-perl	32	29	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libhtml-tree-perl	33	32	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+libidn	32	32	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libio-pty-perl	30	27	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libisoburn	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libjs-sizzle	28	28	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+libjxl	32	32	0	0	0	0	1	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+libmemcached	31	31	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libmodule-pluggable-perl	34	33	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+libnet-dns-perl	33	31	0	2	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+libnetfilter-queue	31	31	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libnma	32	32	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+libopus	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+libpanel	29	29	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+libpaper	28	28	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libqrtr-glib	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+librust-cxx	30	29	0	1	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+libsdl	36	36	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libsdl2-ttf	29	29	0	0	0	0	1	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+libssp-nonshared	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'libssp-nonshared'\nlibssp-nonshared was skipped: incompatible with host x86_64-poky-linux (not in COMPATIBLE_HOST)
+libstatgrab	33	33	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+libstrictures-perl	32	29	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libtar	31	31	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+liburi-perl	33	30	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+libuser	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'libuser'\nlibuser was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'pam'
+libwebsockets	41	41	0	0	0	0	0	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+libxcursor	37	37	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+libxmu	39	39	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+links	31	31	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+linux-dummy	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'linux-dummy'\nlinux-dummy was skipped: PREFERRED_PROVIDER_virtual/kernel set to linux-yocto, not linux-dummy
+linux-yocto-dev	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'linux-yocto-dev'\nlinux-yocto-dev was skipped: Set PREFERRED_PROVIDER_virtual/kernel to linux-yocto-dev to enable it
+linux-yocto-fitimage	28	26	0	2	0	0	3	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+linux-yocto-rt	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'linux-yocto-rt'\nlinux-yocto-rt was skipped: Set PREFERRED_PROVIDER_virtual/kernel to linux-yocto-rt to enable it
+lldpd	38	37	0	1	0	0	1	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+lsb-release	32	32	0	0	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+make	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+mbpoll	30	30	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+mdns	45	45	0	0	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+media-types	34	34	0	0	0	0	4	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+memcached	34	33	0	1	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+mesa-demos	36	36	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meson	32	32	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+meta-environment	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-environment'. Close matches:\n  meta-environment-qemux86-64
+meta-filesystems-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-filesystems-image-ptest'\nmeta-filesystems-image-ptest was skipped: No class extension set
+meta-filesystems-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meta-go-toolchain	27	26	0	1	0	0	4	0	anonymous python 13 (8 opaque); unfollowed references 0; partly followed 0
+meta-ide-support	29	29	0	0	0	0	3	0	anonymous python 13 (9 opaque); unfollowed references 0; partly followed 0
+meta-initramfs-image	26	25	0	1	0	0	3	0	anonymous python 19 (14 opaque); unfollowed references 0; partly followed 0
+meta-multimedia-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-multimedia-image-ptest'\nmeta-multimedia-image-ptest was skipped: No class extension set
+meta-multimedia-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meta-networking-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-networking-image-ptest'\nmeta-networking-image-ptest was skipped: No class extension set
+meta-networking-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meta-oe-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-oe-image-ptest'\nmeta-oe-image-ptest was skipped: No class extension set
+meta-oe-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meta-perl-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-perl-image-ptest'\nmeta-perl-image-ptest was skipped: No class extension set
+meta-perl-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meta-python-image-ptest	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'meta-python-image-ptest'\nmeta-python-image-ptest was skipped: No class extension set
+meta-python-image-ptest-all	32	32	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+meta-world-recipe-sbom	30	30	0	0	0	0	3	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+minio	136	136	0	0	0	0	4	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+mkfontscale	34	34	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+mm-common	29	20	0	9	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+modutils-initscripts	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+mozjs-128	45	41	0	4	0	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+mpc	28	28	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+mpich	31	31	0	0	0	0	1	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+mpv	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'mpv'\nmpv was skipped: Has a restricted license 'commercial' which is not listed in your LICENSE_FLAGS_ACCEPTED.
+mraa	41	41	0	0	0	0	0	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+musl-locales	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'musl-locales'\nmusl-locales was skipped: Only use it with Musl C library
+mypaint-brushes	27	18	0	9	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+nativesdk-clang-glue	29	27	1	1	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+nativesdk-packagegroup-sdk-host	27	22	0	5	0	0	2	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
+nativesdk-systemd-systemctl	26	24	1	1	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+nbdkit	29	29	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ncftp	30	30	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+neard	35	35	0	0	0	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+neatvnc	35	35	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+net-tools	43	43	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+netdata	42	42	0	0	0	0	1	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+netperf	35	35	0	0	0	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+networkmanager	85	58	0	26	1	0	1	0	anonymous python 13 (10 opaque); unfollowed references 1; partly followed 0
+nodejs	37	37	0	0	0	0	4	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+nss	44	44	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ntpsec	51	51	0	0	0	0	1	1	anonymous python 14 (10 opaque); unfollowed references 0; partly followed 0
+nuttcp	30	30	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+octave	31	31	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+ofono	36	36	0	0	0	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+open-vm-tools	43	43	0	0	0	0	2	0	anonymous python 13 (9 opaque); unfollowed references 0; partly followed 0
+openlldp	32	21	0	11	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 1; partly followed 0
+ostree	49	49	0	0	0	0	1	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+ot-br-posix	34	34	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+owfs	36	36	0	0	0	0	5	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+packagegroup-base	32	29	0	3	0	0	4	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+packagegroup-core-clutter	29	29	0	0	0	0	3	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+packagegroup-core-full-cmdline	28	19	0	9	0	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+packagegroup-go-cross-canadian	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'packagegroup-go-cross-canadian'. Close matches:\n  packagegroup-cross-canadian-qemux86-64\n  packagegroup-go-cross-canadian-qemux86-64\n  packagegroup-rust-cross-canadian-qemux86-64
+packagegroup-meta-filesystems	28	28	0	0	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+patchelf	31	31	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+pcapplusplus	32	32	0	0	0	0	1	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+pcsc-tools	29	29	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+pegtl	30	30	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+perl	58	57	0	1	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+phoronix-test-suite	32	23	0	9	0	0	1	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+picolibc-helloworld	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'picolibc-helloworld'\npicolibc-helloworld was skipped: incompatible with machine qemux86-64 (not in COMPATIBLE_MACHINE)
+pidgin	38	38	0	0	0	0	1	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+pim435	31	31	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+pipewire-media-session	29	29	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+pointercal	32	32	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+poppler	32	32	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+portaudio-v19	30	30	0	0	0	0	1	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+postgresql	73	71	0	2	0	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+procps	50	50	0	0	0	0	1	0	anonymous python 13 (9 opaque); unfollowed references 0; partly followed 0
+psplash	40	38	0	1	1	0	1	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+ptpd	33	32	0	1	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+pugixml	32	32	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+pytesseract	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3	69	68	0	1	0	0	5	0	anonymous python 13 (10 opaque); unfollowed references 0; partly followed 0
+python3-aiohappyeyeballs	30	26	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-aiohttp-jinja2	27	23	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-antlr4-runtime	29	28	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-apispec	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-asn1crypto	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-astor	31	31	0	0	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-backcall	29	28	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-brotli	33	32	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-changelog-chug	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-coherent-licensed	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-colorlog	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-croniter	29	28	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-dbus-fast	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-django	33	32	0	1	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-eth-account	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-fann2	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-flask-jsonpify	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-flask-socketio	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-fuse	28	27	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-future	30	26	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-git	33	32	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-google-auth-oauthlib	31	30	0	1	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-h11	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-h2	29	25	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-humanize	30	26	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-inflection	30	26	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-itsdangerous	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-jsonpointer	30	26	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-jsonref	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-jsonschema-default	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-lief	35	35	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-looseversion	29	28	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-matplotlib-inline	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-maturin	31	27	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-msk	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-ninja-syntax	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-nltk	32	28	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-oletools	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-orjson	33	30	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+python3-packaging	33	29	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-pandas	33	30	0	3	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-parso	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pendulum	32	29	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+python3-pika	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pillow-heif	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'python3-pillow-heif'\npython3-pillow-heif was skipped: Has a restricted license 'commercial' which is not listed in your LICENSE_FLAGS_ACCEPTED.
+python3-precise-runner	29	25	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-py	30	26	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pyasn1	30	26	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-pychromecast	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pyflakes	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pygobject	35	35	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+python3-pymisp	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pyroute2	28	24	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-pyruvate	32	30	0	2	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-pytest-forked	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pytest-subtests	32	31	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-pytest-sugar	30	26	0	4	0	0	1	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-pyunormalize	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-requests-file	30	29	0	1	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-robotframework	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-semantic-version	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-sentry-sdk	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-smbus	28	28	0	0	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-sphinx-copybutton	29	25	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-sqlparse	32	28	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-telnetlib3	29	28	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-tomlkit	30	26	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-trove-classifiers	30	29	0	1	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-twisted	51	47	0	4	0	0	1	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-u-msgpack-python	28	24	0	4	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+python3-versioneer	30	26	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-wheezy-template	31	30	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-yamllint	30	29	0	1	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+python3-yamlloader	28	24	0	4	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+redis	40	40	0	0	0	0	3	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+renderdoc	34	34	0	0	0	0	1	0	anonymous python 12 (6 opaque); unfollowed references 0; partly followed 0
+rpcbind	37	37	0	0	0	0	2	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+rpm-sequoia	35	32	0	3	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+rsnapshot	31	31	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+rsync	34	34	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+rust	61	55	0	6	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+samba	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'samba'\nsamba was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'pam'
+sd	32	30	0	2	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+shunit2	28	28	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+smbnetfs	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'smbnetfs'\nsmbnetfs was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'pam'
+source-highlight	35	35	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+spdm-utils	29	28	0	1	0	0	4	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+spice-gtk	38	38	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+spirv-headers	33	33	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+sshfs-fuse	30	30	0	0	0	0	3	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+stalonetray	30	30	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+sysdig	36	36	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+sysklogd	38	38	0	0	0	0	3	0	anonymous python 14 (11 opaque); unfollowed references 0; partly followed 0
+syslinux	52	52	0	0	0	0	1	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+sysprof	34	32	0	1	1	0	2	0	anonymous python 13 (8 opaque); unfollowed references 0; partly followed 0
+systemd	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'systemd'\nsystemd was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'usrmerge systemd'
+systemd-boot	42	41	0	1	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+systemd-bootconf	31	30	0	1	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+systemd-systemctl-native	36	36	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+tailscale	48	30	0	18	0	0	2	0	anonymous python 9 (6 opaque); unfollowed references 1; partly followed 0
+telepathy-python3	28	28	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+terminus-font	34	23	0	11	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+texinfo-dummy-native	28	28	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+thin-provisioning-tools	33	31	0	2	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+thunar-archive-plugin	27	27	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+thunar-shares-plugin	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'thunar-shares-plugin'\nthunar-shares-plugin was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'pam'
+tnftp	32	32	0	0	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+tomoyo-tools	31	31	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+toybox	34	33	0	1	0	0	1	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+tremor	30	30	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ttf-arphic-uming	33	24	0	8	1	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+ttf-noto-emoji	34	25	0	9	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+tvheadend	31	30	0	1	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ubi-utils-klibc	33	33	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+ufw	38	38	0	0	0	0	2	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+uim	41	41	0	0	0	0	4	0	anonymous python 12 (8 opaque); unfollowed references 0; partly followed 0
+unionfs-fuse	32	32	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+usb-modeswitch-data	27	18	0	9	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+usbip-tools	28	27	0	1	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+usrsctp	31	31	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+uutils-coreutils	38	36	0	2	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+vlan	33	33	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+vlc	38	24	0	14	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 1; partly followed 0
+vulkan-cts	37	36	0	1	0	0	1	0	anonymous python 13 (7 opaque); unfollowed references 0; partly followed 0
+vulkan-volk	34	34	0	0	0	0	2	0	anonymous python 11 (6 opaque); unfollowed references 0; partly followed 0
+wireguard-module	36	36	0	0	0	0	3	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+wvstreams	35	35	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+wxwidgets	37	37	0	0	0	0	1	0	anonymous python 11 (6 opaque); unfollowed references 0; partly followed 0
+x11-volatiles	29	28	0	1	0	0	3	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+xcb-util-cursor	31	31	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xdg-desktop-portal	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'xdg-desktop-portal'\nxdg-desktop-portal was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'polkit'
+xdg-desktop-portal-gnome	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'xdg-desktop-portal-gnome'\nxdg-desktop-portal-gnome was skipped: using DISTRO 'poky', which is missing required DISTRO_FEATURES: 'polkit'
+xdg-desktop-portal-wlr	30	30	0	0	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xerces-c	34	34	0	0	0	0	2	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+xf86-video-mga	39	39	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfce4-calculator-plugin	28	27	0	1	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfce4-closebutton-plugin	28	28	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfce4-mpc-plugin	0	0	0	0	0	0	0	0	bitbake -e failed: ERROR: Nothing PROVIDES 'xfce4-mpc-plugin'\nxfce4-mpc-plugin was skipped: Has a restricted license 'commercial' which is not listed in your LICENSE_FLAGS_ACCEPTED.
+xfce4-panel	37	36	0	1	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfce4-places-plugin	30	29	0	1	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfce4-screenshooter	31	30	0	1	0	0	2	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfontsel	31	31	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xfstests	33	33	0	0	0	0	2	0	anonymous python 11 (8 opaque); unfollowed references 0; partly followed 0
+xfwm4-themes	28	28	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xkeyboard-config	32	32	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+xrandr	34	34	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xserver-xorg	69	69	0	0	0	0	1	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+xstdcmap	33	33	0	0	0	0	3	0	anonymous python 11 (7 opaque); unfollowed references 0; partly followed 0
+yad	30	28	0	1	1	0	2	0	anonymous python 12 (7 opaque); unfollowed references 0; partly followed 0
+yavta	28	28	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+zabbix	38	37	0	1	0	0	2	0	anonymous python 12 (9 opaque); unfollowed references 0; partly followed 0
+zfs	32	32	0	0	0	0	3	0	anonymous python 10 (7 opaque); unfollowed references 0; partly followed 0
+zip	33	33	0	0	0	0	3	0	anonymous python 9 (6 opaque); unfollowed references 0; partly followed 0
+zlog	29	29	0	0	0	0	2	0	anonymous python 10 (6 opaque); unfollowed references 0; partly followed 0
+
+## Totals (12381 values compared, explicit machine and distro; `unset` = unset on both sides, `not-printed` = BitBake printed no value; neither counted)
+(equal, but flagged)	354
+equal	11836
+equal-ws	2
+flagged	457
+flagged-literal-differs	77
+gap:python-at-parse	9
+not-printed	1
+unset	828
+
+## Variables by number of differences (any class but equal)
+SRC_URI	81
+CFLAGS	58
+S	57
+B	53
+FILES	49
+DEPENDS	42
+RDEPENDS	30
+FILESPATH	28
+OVERRIDES	20
+MACHINEOVERRIDES	19
+WORKDIR	19
+LIC_FILES_CHKSUM	13
+DISTROOVERRIDES	7
+EXTRA_OECONF	6
+EXTRA_OEMAKE	4
+IMAGE_ROOTFS_EXTRA_SPACE	4
+CARGO_BUILD_FLAGS	3
+PACKAGECONFIG	3
+PKGV	2
+RRECOMMENDS	2
+SSTATE_HASHEQUIV_FILEMAP	2
+ADD_3G	1
+ADD_WIFI	1
+ALTERNATIVE	1
+APPEND	1

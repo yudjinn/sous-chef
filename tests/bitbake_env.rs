@@ -24,6 +24,7 @@ fn layer(root: &Path) -> Layer {
     Layer {
         name: root.file_name().unwrap().to_string_lossy().into_owned(),
         root: root.canonicalize().unwrap(),
+        written: root.canonicalize().unwrap(),
         collections: vec![],
         priority: 5,
         compat: vec![],

@@ -17,6 +17,8 @@ src/
   release.rs           Release, Feature, release detection
   gitcmd.rs            the one way sous-chef runs git (read-only, argv only, timeouts)
   audit.rs             workspace audit report (T8.6)
+  query_cli.rs         `sous-chef recipe | var | deps | compare | image`: the tools from the shell
+  shadow.rs            a changed copy of the workspace, evaluated like the real one (`impact`)
   diff.rs              release diff (T8.4)
   parse/
     mod.rs             pub fn parse(src) -> ParsedFile

@@ -280,3 +280,21 @@ sous-chef still agrees with `bitbake -e` and real builds on a real Yocto workspa
 tests are `#[ignore]`d and need a multi-gigabyte checkout and a build host; a maintainer
 runs them with `scripts/differential.sh` and the steps in
 [live-verification.md](live-verification.md) (environment: [live-environment.md](live-environment.md)).
+
+## What a pull request changes
+
+`sous-chef impact` evaluates the recipes a pull request reaches before and after it and
+prints the values that differ ([mcp-tools.md](mcp-tools.md), `impact`). As a job summary:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the merge base is needed
+      - run: sous-chef impact --base "origin/$GITHUB_BASE_REF" --layer meta-mine --format markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+It needs the workspace the layer is built in (a build directory or `layers` in
+`sous-chef.toml`, with the other layers checked out). It reads metadata and runs none of it, so
+a pull request from a fork runs no code of its own through it. Values are written as code
+spans, so they cannot add links or mentions. Exit status 0 whatever changed, 2 when it
+could not be answered. This example has not been run on GitHub.

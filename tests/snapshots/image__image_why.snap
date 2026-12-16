@@ -1,0 +1,11 @@
+---
+source: tests/image.rs
+expression: out
+---
+step	package	because	loc
+1	hello	IMAGE_INSTALL via DEMO_BASE	meta-mine:recipes-image/demo/demo-image_1.0.bb:4
+2	libfoo2	RDEPENDS of hello	added by do_package
+libfoo2: 71058 bytes, and brings in no package that nothing else asks for
+note: packages from build:tmp/deploy/images/qemux86/demo-image-qemux86.rootfs.manifest
+note: PKGDATA_DIR = <ws>/build/tmp/pkgdata/qemux86 (from the evaluated configuration)
+note: RDEPENDS and RRECOMMENDS as do_package recorded them; "added by do_package" is a shared-library, pkg-config or similar dependency no statement names

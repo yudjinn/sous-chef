@@ -1,0 +1,13 @@
+---
+source: tests/image.rs
+expression: out
+---
+package	bytes	recipe	because
+libfoo2	71058	libfoo	RDEPENDS of hello
+hello-dbg	40960	hello	not reached from the image's variables
+hello	14862	hello	IMAGE_INSTALL via DEMO_BASE
+hello-doc	1101	hello	FEATURE_PACKAGES_docs (optional)
+demo-image (meta-mine:recipes-image/demo/demo-image_1.0.bb): 4 packages, 127981 bytes of files (sum of PKGSIZE; the root file system also holds what do_rootfs and the package manager write)
+note: 1 not reached from the image's variables: complementary packages (dev-pkgs, dbg-pkgs, doc-pkgs), locales or a provider the package manager chose
+note: packages from build:tmp/deploy/images/qemux86/demo-image-qemux86.rootfs.manifest
+note: PKGDATA_DIR = <ws>/build/tmp/pkgdata/qemux86 (from the evaluated configuration)
