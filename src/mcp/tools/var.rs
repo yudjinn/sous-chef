@@ -491,7 +491,7 @@ fn uncertain(v: &eval::Value) -> bool {
 /// The anonymous functions [`replay_notes`] warns about by name for `base`: not opaque,
 /// not proved to return at once, and writing a name of `base` that is still in
 /// `python_vars` (not proved unwritten).
-fn naming_functions<'a>(ds: &'a DataStore, base: &str) -> Vec<&'a eval::AnonPython> {
+pub(super) fn naming_functions<'a>(ds: &'a DataStore, base: &str) -> Vec<&'a eval::AnonPython> {
     let notes = ds.replay();
     notes
         .anonymous

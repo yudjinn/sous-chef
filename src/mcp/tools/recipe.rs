@@ -341,7 +341,7 @@ pub fn resolve_selected_variant_in(
 
 /// The evaluation target of a recipe file, or of its class-extended variant
 /// (`virtual:<word>:<layer>:<path>`, see `eval::variant`).
-pub use views::{addtask_locs, task_names};
+pub use views::{SourceFile, addtask_locs, source_files, task_names};
 
 pub fn eval_label(recipe: &RecipeRow, variant: Option<&ClassExtend>) -> String {
     match variant {
@@ -1366,6 +1366,66 @@ mod views {
             }
         }
         (out, python, shadowed)
+    }
+
+    /// An active `SRC_URI` entry, with the file or directory a `file://` one names.
+    #[derive(Debug, Clone)]
+    pub struct SourceFile {
+        pub word: String,
+        pub scheme: String,
+        /// The URL without scheme and parameters.
+        pub path: String,
+        pub params: Vec<(String, String)>,
+        /// Where a `file://` entry is found.
+        pub found: Option<PathBuf>,
+        pub is_dir: bool,
+        pub patch: bool,
+        pub loc: Option<Loc>,
+    }
+
+    impl SourceFile {
+        pub fn param(&self, key: &str) -> Option<&str> {
+            self.params
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.as_str())
+        }
+    }
+
+    /// The active entries of `SRC_URI`, in order, and whether some part of the list or of the
+    /// search path depends on python that was not evaluated.
+    pub fn source_files(ws: &Workspace, ds: &DataStore) -> (Vec<SourceFile>, bool) {
+        let (entries, mut python, _) = entries(ds);
+        let sp = search_path(ds);
+        python |= sp.as_ref().is_some_and(|s| s.python);
+        let mut outside = 0;
+        let files = entries
+            .into_iter()
+            .filter(|e| e.state == "active")
+            .filter_map(|e| {
+                let uri = parse_uri(&e.word)?;
+                let hit = match &sp {
+                    Some(sp) if uri.scheme == "file" => find(ws, sp, &uri.path, &mut outside),
+                    _ => Found::Missing,
+                };
+                let (found, is_dir) = match hit {
+                    Found::File(p) => (Some(p), false),
+                    Found::Dir(p) => (Some(p), true),
+                    Found::Missing => (None, false),
+                };
+                Some(SourceFile {
+                    patch: uri.is_patch() && !is_dir,
+                    word: e.word,
+                    scheme: uri.scheme,
+                    path: uri.path,
+                    params: uri.params,
+                    found,
+                    is_dir,
+                    loc: e.loc,
+                })
+            })
+            .collect();
+        (files, python)
     }
 
     pub fn sources(ws: &Workspace, ds: &DataStore) -> Result<Table> {

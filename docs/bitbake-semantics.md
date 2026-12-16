@@ -3857,3 +3857,34 @@ What the `image` tool relies on (OE-core Wrynose `1dc4b90`).
   `installed-package-sizes.txt` (`<n>\tKiB\t<package>`, `PKGSIZE` rounded to KiB by
   `oe-pkgdata-util read-value`) and `image-info.txt` (`IMAGESIZE = <KiB>`, `du -ks` of the root
   file system), and commits them after the build unless `BUILDHISTORY_COMMIT` is not `"1"`.
+
+## Kernel configuration
+
+What the `kconfig` tool relies on (OE-core Wrynose `1dc4b90`, the `kern-tools` it builds).
+
+- **With `kernel-yocto.bbclass`.** `do_kernel_configme` runs `scc --force -o <meta>:cfg,merge,meta
+  ${includes} $sccs_defconfig $bsp_definition $sccs $patches $KERNEL_FEATURES_FINAL`, so the merge order
+  is: defconfig, BSP definition, `SRC_URI`, `KERNEL_FEATURES`. The tool looks for that text in the
+  class the recipe inherits, and warns when it is not there.
+  - The defconfig is `arch/${ARCH}/configs/${KBUILD_DEFCONFIG}` of the source when that variable is
+    set (one in `SRC_URI` is then dropped), else the `SRC_URI` file with `defconfig` in its path.
+  - The BSP definition is the `.scc` file with both a `define ... ${KMACHINE}` and a
+    `define ... ${LINUX_KERNEL_TYPE}` line. Of several, `spp` takes the second of the sorted list.
+  - The search path is the `type=kmeta` directories, the directories of the `.scc`, `.cfg` and patch
+    files of `SRC_URI`, and two directories of the source. `spp` sorts it by length, longest first.
+  - An `.scc` file is a shell script, but `spp` puts its `include` lines in place first. `include ...
+    nocfg` leaves out the `kconf` lines below it, except `force kconf`. `define` sets the variables
+    the `if` lines test (`KARCH`), from there on.
+  - Fragments are copied to `configs/<branch>/<path below the search directory>`. Two with the same
+    name there are one file, the second; the tool warns.
+  - `LINUX_VERSION_EXTENSION` is appended as `CONFIG_LOCALVERSION` after the merge.
+- **Without it.** `kernel.bbclass` copies `${UNPACKDIR}/defconfig` and looks at no `.cfg`. `busybox.inc`
+  and `u-boot-configure.inc` call `merge_config.sh` with `find_cfgs(d)`: the `.cfg` files of `SRC_URI`, in
+  order.
+- **What takes effect.** `merge_config.sh` writes the last value of each option and runs `make
+  allnoconfig` or `alldefconfig` on it; Kconfig then drops what its dependencies do not allow.
+
+Checked 2026-12-16 against the real tools: for each of the 746 `.scc` files of `yocto-kernel-cache`
+(`yocto-6.18`), `scc` and the tool give the same list (8,584 fragments in 742 of them; both refuse the
+other 4; `tests/kmeta_live.rs`). Not modelled: `as_module`, `# OVERRIDE:` expressions other than
+`$MODULE_OR_Y`; both are warned about.

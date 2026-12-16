@@ -666,6 +666,11 @@ pub static TOOLS: &[ToolEntry] = &[
         Deferred,
         "Which final values a change changes: edits tried without writing them, or the work since a git revision."
     ),
+    tool!(
+        kconfig,
+        Deferred,
+        "Kernel configuration: the fragments merged and their order, what sets a CONFIG_ option, why it is not in .config."
+    ),
 ];
 
 /// Looks up a registry entry by tool name.

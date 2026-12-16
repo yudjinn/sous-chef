@@ -147,7 +147,7 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
 }
 
 /// A variable's value when it is certain and not empty.
-fn certain(ds: &DataStore, name: &str) -> Option<String> {
+pub(super) fn certain(ds: &DataStore, name: &str) -> Option<String> {
     ds.value(name)
         .filter(|v| !v.unevaluated_python && v.unresolved.is_empty())
         .map(|v| v.text.trim().to_string())
@@ -518,7 +518,7 @@ fn plain(w: &str) -> bool {
 /// The statement a word of `var` is written in, following `${X}` references of the
 /// statements (`IMAGE_INSTALL = "${CORE_IMAGE_BASE_INSTALL}"`), and the variables on the
 /// way, `var` first.
-fn origin(ds: &DataStore, var: &str, word: &str) -> (Vec<String>, Option<String>) {
+pub(super) fn origin(ds: &DataStore, var: &str, word: &str) -> (Vec<String>, Option<String>) {
     let mut at = var.to_string();
     let mut path = vec![at.clone()];
     let mut loc = None;

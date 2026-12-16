@@ -109,6 +109,11 @@ pub const COMMANDS: &[ToolCommand] = &[
         "List the layers; or what is shadowed, what the bbappends match, what is incompatible",
     ),
     command(
+        "kconfig",
+        &["option"],
+        "Show the kernel's config fragments, what sets a CONFIG_ option, or why it did not take",
+    ),
+    command(
         "image",
         &["image", "package"],
         "Show what a built image holds, why a package is in it, or what changed between builds",

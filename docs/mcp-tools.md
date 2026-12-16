@@ -127,7 +127,7 @@ and lists every enum value with its doc. Measured with `cargo test --test tools_
 18 tools before x7 and 14,102 bytes (about 3,500 tokens) after; with `compare`, `image`
 and `impact`, three deferred tools added since, it is about 17,100 (a client with tool search loads none
 until it needs it); the test fails above
-17,500 bytes, above 800 bytes of server instructions, or above 3,000 bytes of the skill.
+18,000 bytes, above 800 bytes of server instructions, or above 3,000 bytes of the skill.
 In a Claude Code session the whole plugin (tools, instructions, skill entry) adds 3,694
 tokens with tool search on and 5,693 with it off, measured on 2026-11-18
 (docs/benchmark.md, "Plugin overhead after the definition cuts").
@@ -2120,6 +2120,56 @@ them of variants, are BitBake's.
 
 `sous-chef impact --base origin/main --format markdown` writes the same for a pull request
 ([ci.md](ci.md), "What a pull request changes").
+
+### `kconfig`
+The configuration of the kernel, or of another recipe configured with Kconfig (BusyBox, U-Boot):
+what is merged, what sets an option, and what did not take. Never builds.
+
+| Arg | Type | Notes |
+|---|---|---|
+| `option` | string? | `CONFIG_USB_ACM` or `USB_ACM` |
+| `recipe` | string? | default: the recipe of `PREFERRED_PROVIDER_virtual/kernel` |
+| `show` | `"fragments"` \| `"option"` \| `"unmet"` | default `fragments`, or `option` when `option` is given |
+| `machine` | string? | default: `MACHINE` |
+
+- `fragments`: the defconfig and the fragments in merge order (a later one wins), how many options
+  each sets, what asks for it (`SRC_URI`, `KERNEL_FEATURES <feature>`, `KMACHINE <machine>` for what
+  the BSP definition includes) and the statement behind that.
+- `option`: every file that sets it: `applied` (the last one), `overridden`, `repeated` (an earlier
+  one with the same value) or `ignored`. Then `asked for:`, `built:` (the line of the `.config`),
+  `defined:` (its Kconfig entry with everything it depends on), and `why:` when the two differ.
+- `unmet`: the options whose built value is not the one asked for, with the reason.
+
+Reasons: a dependency that does not hold, with the values that decide it; another option that
+selects it; no prompt, so no fragment can set it; no definition in this source. They come from the
+source's Kconfig files and the values of the `.config`. `not found` is an answer too: the
+`.config` may be older than the fragments, or a function of the recipe changes it.
+
+What it needs on disk: `file://` fragments and feature directories are read from the layers, without
+any build. Features in a metadata repository (`yocto-kernel-cache`) can be read once the recipe is
+unpacked; before that a warning names the ones not opened. `built:` needs a configured build, `defined:`
+and reasons the unpacked source. Where `rm_work` took the repository away, the list is the last
+build's, and the answer says so. When the list is not the one the last build merged, a note says
+what is new and what is gone.
+
+A `.cfg` in `SRC_URI` has an effect only if something merges it. `kernel.bbclass` alone does not
+(`kernel-yocto.bbclass` does; BusyBox and U-Boot do it in `do_configure`): such files are `ignored`,
+with a warning. Not listed: what a recipe's own functions change in `.config`, files a U-Boot recipe
+names in `UBOOT_FRAGMENTS`.
+
+```
+status	value	set in	from	loc
+overridden	n	meta-mine:recipes-kernel/linux/linux-mini/defconfig:2	SRC_URI	meta-mine:recipes-kernel/linux/linux-mini_1.0.bb:4-6
+applied	y	meta-mine:recipes-kernel/linux/linux-mini/net.cfg:1	SRC_URI	meta-mine:recipes-kernel/linux/linux-mini_1.0.bb:4-6
+asked for: CONFIG_WIFI=y
+built: CONFIG_WIFI is not in build:tmp/work/linux-mini/build/.config
+defined: net/Kconfig:1 tristate, depends on NET && PCI
+why: depends on PCI (PCI=n)
+```
+
+Checked 2026-12-16 on a built `linux-yocto` 6.18 (Wrynose, qemux86-64): the 120 fragments are those
+of the build's `config.queue`, in its order, and the 115 unmet options of 1,055 are those
+`merge_config.sh` reported, with the same values. More in bitbake-semantics.md, "Kernel configuration".
 
 ## MCP resources
 

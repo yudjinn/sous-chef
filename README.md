@@ -28,6 +28,10 @@ It needs no build environment for lookups; it uses BitBake only when asked to ru
   as a misspelt machine (`overrides`).
 - **What differs between machines.** One variable, or a whole recipe, across machines, distros
   or multiconfigs, with the statements that make the difference (`compare`).
+- **Kernel configuration.** The defconfig, feature files and fragments a kernel merges, in order;
+  what sets a `CONFIG_` option and what overrides it; and after a build every option that did
+  not take, with the reason (an unmet dependency, a `select`, a name that no longer exists). For
+  BusyBox and U-Boot too (`kconfig`).
 - **Dependencies and providers.** Build, runtime and `PACKAGECONFIG` dependencies, reverse
   dependencies, which recipe provides `virtual/kernel` and why (`deps`); layers,
   priorities, shadowed recipes, which bbappend applies to what (`layers`).
@@ -438,6 +442,7 @@ workspace").
 | `sous-chef search QUERY [--mode MODE] [--in-layer L]`, `sous-chef item LOC`, `sous-chef class NAME`, `sous-chef layers [--show VIEW]` | Find and read metadata; classes; layers |
 | `sous-chef scaffold KIND [NAME] [--in-layer L] [--option KEY=VALUE]... [--write]` | Creates a recipe, bbappend, layer, class or `.inc` split, or with `where` says where a change belongs; shows the files only, unless `--write`. The options are those of the `scaffold` tool; a list or a map is given as JSON |
 | `sous-chef image IMAGE [PACKAGE] [--show changes [--from REV] [--to REV]]`, `sous-chef pkgdata [PATH] [--package P] [--recipe PN]` | From a build: an image's packages, why PACKAGE is in it, what changed between builds; who ships a file, a package's facts |
+| `sous-chef kconfig [OPTION] [--recipe PN] [--show unmet] [--machine M]` | The kernel's configuration fragments in merge order; with OPTION (`CONFIG_USB_ACM`), what sets it and why it is or is not in the built `.config` |
 | `sous-chef log [RECIPE] [TASK]`, `sous-chef sigs RECIPE TASK`, `sous-chef slice HANDLE`, `sous-chef status` | A failed task's first error; why a task ran again; more of a stored output; what sous-chef found |
 | `sous-chef impact --base REV [--to REV] [--in-layer L] [--machines A,B] [--format text\|json\|markdown]`, `sous-chef impact --edit layer:path=NEWFILE` | The `impact` tool from the shell: the final values a branch or an edit changes |
 | `sous-chef hook` | Claude Code hook: reads one event on stdin, writes nothing or one response object; always exits 0 |
@@ -630,6 +635,7 @@ runs BitBake. `status` shows the setting.
 | `pkgdata` | From a build's package data: which package ships a file (with the recipe's `FILES` assignment), a package's files, its recipe, a recipe's packages, a package's version, size and runtime dependencies; builds nothing |
 | `image` | From a build: an image's packages by size, why a package is in it (the chain of statements, with pointers), what changed between two builds (buildhistory); builds nothing |
 | `impact` | The final values a change changes, for the recipes it reaches: edits that are not written, or the work since a git revision |
+| `kconfig` | The configuration of the kernel, BusyBox or U-Boot: defconfig and fragments in merge order, every place that sets an option, the options that are not in the built `.config` as asked and why |
 
 Every argument and output format is in [docs/mcp-tools.md](docs/mcp-tools.md); the lint
 rules are in [docs/lint-rules.md](docs/lint-rules.md). The server also offers the resources

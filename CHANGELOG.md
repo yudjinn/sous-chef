@@ -22,6 +22,9 @@ change tool arguments, output formats and configuration keys.
   `source <(COMPLETE=bash sous-chef)`, or `zsh`, `fish`, `elvish`, `powershell`.
 - `impact` tool and `sous-chef impact`: the final values a change changes, for edits that are not
   written or for the work since a git revision; `--format markdown` for a pull request.
+- `kconfig` tool and command: the configuration fragments a kernel (or BusyBox, U-Boot) merges, in
+  order; what sets a `CONFIG_` option; which options are not in the built `.config` as asked, and
+  why. Says so when a recipe merges no fragments, so that a `.cfg` in `SRC_URI` has no effect.
 - `layers` names the layers on disk that are not enabled.
 
 ### Changed

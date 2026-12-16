@@ -12,6 +12,7 @@ pub mod diff;
 pub mod image;
 pub mod impact;
 pub mod item;
+pub mod kconfig;
 pub mod layers;
 pub mod lint;
 pub mod log;

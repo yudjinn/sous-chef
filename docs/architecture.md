@@ -56,6 +56,8 @@ src/
     cve.rs             OE-core CVE rules and CVE check JSON (x4, `recipe show=cve`)
     sigs.rs            digest of `bitbake-diffsigs` (x4, `sigs`)
     pkgdata.rs         package data reader (x4, `pkgdata`)
+    kmeta.rs           kernel feature files and fragments as `scc` expands them (`kconfig`)
+    kconfig.rs         Kconfig files: what an option depends on, why it was not set (`kconfig`)
   handles.rs           handle store, digest, slice
   render.rs            Table, budget, pointer formatting
   lint/

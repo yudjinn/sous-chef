@@ -45,8 +45,8 @@ fn print_the_table() {
 
 /// Budgets set a little above the totals of x7-cleanup, so the fixed overhead cannot creep
 /// back. Raise them only with a reason in docs/mcp-tools.md ("Context cost"). Raised from
-/// 15,000 for the deferred `compare`, `image` and `impact`.
-const TOOLS_LIST_BUDGET: usize = 17_500;
+/// 15,000 for the deferred `compare`, `image`, `impact` and `kconfig`.
+const TOOLS_LIST_BUDGET: usize = 18_000;
 const INSTRUCTIONS_BUDGET: usize = 800;
 const SKILL_BUDGET: usize = 3_000;
 
