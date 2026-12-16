@@ -100,6 +100,13 @@ use crate::workspace::resolve::{self, Resolver};
 // Public types
 // ---------------------------------------------------------------------------------------
 
+/// Where the text of a `def` is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DefText {
+    File(PathBuf),
+    Here(Arc<str>),
+}
+
 /// What the replay recorded beside the variables. Read it with [`DataStore::replay`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ReplayNotes {
@@ -230,6 +237,10 @@ pub struct ReplayNotes {
     /// ([`Replay::def_call_writes`]).
     #[serde(skip)]
     pub(crate) def_locs: BTreeMap<String, Loc>,
+    /// The file of each of [`ReplayNotes::def_locs`], or its text when the file is replaced by
+    /// an overlay (`super::pydef` reads it when the function is called).
+    #[serde(skip)]
+    pub(crate) def_texts: BTreeMap<String, DefText>,
     /// The read filters class-extension code installed (`d.setVarFilter`), by variable base
     /// name, with where: applied by finalisation to every read of a certain value (see
     /// [`super::variant::VarFilter`]).
@@ -2680,9 +2691,16 @@ impl<'a> Replay<'a> {
                             },
                         );
                     }
-                    Arc::make_mut(&mut self.ds.notes)
-                        .def_locs
-                        .insert(n.clone(), st.loc.clone());
+                    let text = match self.overlay.and_then(|o| o.lines(self.ws, &st.loc)) {
+                        Some(t) => Some(DefText::Here(t.into())),
+                        None => self.ws.abs_path(&st.loc).map(DefText::File),
+                    };
+                    let notes = Arc::make_mut(&mut self.ds.notes);
+                    notes.def_locs.insert(n.clone(), st.loc.clone());
+                    match text {
+                        Some(t) => notes.def_texts.insert(n.clone(), t),
+                        None => notes.def_texts.remove(n),
+                    };
                     if anonmodel::is_model_def(n) {
                         let verified = self
                             .body_text(&st.loc)

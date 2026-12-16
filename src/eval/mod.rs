@@ -14,6 +14,7 @@ pub mod multiconfig;
 pub mod overlay;
 pub mod overrides;
 pub mod providers;
+pub mod pydef;
 pub mod pyexpr;
 pub mod replay;
 pub mod skips;

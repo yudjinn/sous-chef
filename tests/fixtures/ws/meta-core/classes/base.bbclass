@@ -8,7 +8,7 @@ def base_set_filespath(path, d):
     for p in extrapaths.split(":") + path:
         if p and p != "__default":
             filespath.append(p)
-    return ":".join(filespath)
+    return ":".join(map(str, filespath))  # map(): not evaluated statically
 
 addtask fetch
 do_fetch[dirs] = "${DL_DIR}"

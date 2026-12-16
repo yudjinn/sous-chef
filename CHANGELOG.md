@@ -31,6 +31,10 @@ change tool arguments, output formats and configuration keys.
 
 ### Changed
 
+- Simple python functions that classes define (`pypi_src_uri(d)`, `go_map_arch(...)`,
+  `xfce_verdir(...)`) are evaluated, from the definition in force: a layer's own version of a class
+  counts. `SRC_URI`, `S` and others of some 780 Python recipes are certain now. More of python's
+  string, list and `os.path` functions are too. What is outside stays marked uncertain.
 - Paths in values (`FILE`, `THISDIR`, `FILESPATH`, `LAYERDIR`) have the layer root as `BBLAYERS`
   writes it, as BitBake's do, also when it leads through a symlink; `BBMASK` is matched against
   the same text.

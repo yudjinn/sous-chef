@@ -305,8 +305,10 @@ the value exactly as before:
 - `code` has no `${VAR}` reference left, and no expression of the same pass has an
   unterminated string (the swallowed `SyntaxError` above);
 - `code` parses in this subset, and nothing else: string literals `'...'` / `"..."` with
-  the escapes `\\ \' \" \n \t` (no prefix, no triple quote, no implicit concatenation);
-  decimal integers; `True` / `False` / `None`; list displays `[a, b]`; the name `d` (only
+  the escapes `\\ \' \" \n \t` (prefixes `r` and `f` only, no triple quote, no implicit
+  concatenation);
+  decimal integers; `True` / `False` / `None`; list displays `[a, b]`, tuples, `[x for x in y if z]` with one `for`, also as
+  the only argument of a call; the name `d` (only
   as an argument, or as `d.getVar` / `d.getVarFlag` / `d.expand`); calls of the allowlisted
   helpers below and of `len`, `bool` and `int` (positional only, as in python; `int` of an
   integer, a boolean, or a string that is an optional sign and ASCII digits only: python's
@@ -314,19 +316,24 @@ the value exactly as before:
   rejected), with positional and keyword arguments bound as python binds
   them to the helper's signature; `a + b` (strings, lists); `a % b` with the conversions
   `%s`, `%d` (of an integer) and `%%` only, `b` a single value or a tuple (needed by OE-core's
-  arm tune python, see "Corpus" below); `a if c else b`; `and` / `or` (returning an
+  arm tune python, see "Corpus" below), also f-strings whose fields have no conversion or
+  format; `a - b` (integers); `a if c else b`; `and` / `or` (returning an
   operand, as python does) / `not`; one `==`, `!=`, `in` or `not in` per comparison (no
   chain), and `<`, `<=`, `>`, `>=` between integers or booleans only (kirkstone / scarthgap
   `EXTENDPE`: `['','${PE}_'][int(d.getVar('PE') or 0) > 0]`); `-` before an integer literal; `x[i]` on a list by an integer (negative counted
-  from the end) or a boolean (`['', 'x:'][cond]`); a slice `x[a:b]` (no step) of a list or a
+  from the end) or a boolean (`['', 'x:'][cond]`); a slice `x[a:b]` (of those with a step only `x[::-1]`) of a list, tuple or
   string, its bounds integers, booleans or `None`, with python's clamping (`util-linux.inc`'s
   `'.'.join(d.getVar('PV').split('.')[0:2])`); the string methods `split()` /
   `split(sep)`, `strip()` / `strip(chars)`, `replace(old, new)`, `startswith(s)`,
-  `endswith(s)`, `lower()` / `upper()` (ASCII text only), `sep.join(list or str)`.
-  Rejected, whatever else the expression holds: any other name (`os`, `bb.parse`,
-  `oe.types`, class-defined functions other than the allowlisted ones (below, checked by their text), a bare variable name), attribute or method,
-  `lambda`, comprehensions, generators, a slice with a step, `%` with anything else, f-strings, byte
-  strings, `is`, an order comparison of anything but integers, arithmetic;
+  `endswith(s)` (a tuple too), `lower()` / `upper()` (ASCII text only), `sep.join(list or str)`,
+  `lstrip`, `rstrip`, `rsplit`, `split(sep, n)`, `partition`, `rpartition`, `find`, `count`,
+  `removeprefix`, `removesuffix`, `isdigit`, `'{}'.format(...)`; `str`, `any`, `all`, `list`,
+  `sorted` (strings); `x is None`; `os.path.join`, `normpath`, `basename`, `dirname`, `isabs`
+  (string operations only); `bb.data.inherits_class(klass, d)`; calls of functions the classes
+  define ("Class functions interpreted" below).
+  Rejected: any other name (`bb.parse`, `oe.types`, a bare variable name), attribute or method,
+  `lambda`, dictionaries, any other step or comprehension, `%` with anything else, byte
+  strings, any other `is`, an order comparison of anything but integers, other arithmetic;
 - every value it reads is **certain**: `d.getVar('X')` of a value that holds python left
   unevaluated, an undefined `${VAR}`, an uncertain override decision, a variable anonymous
   python or a handler sets, or one a file reached through an uncertain reference sets,
@@ -394,9 +401,8 @@ replay records the last `def` of it the parse executed (`ReplayNotes::class_defs
 whether its text, read back from the file (trailing blank lines and `\r` aside), is the
 verified one; a call is evaluated only then, with the semantics below and the reads in
 python's order (so a read that is not certain stops only where python needs it). Any other
-definition, or none, leaves the expression unevaluated and the note names the reason ("...
-is defined at <loc> with a text other than the verified one", "... is not defined in this
-parse"). `inherits_class` is answered from the replay's `__inherit_cache` only when no
+definition is interpreted (next section); with none the expression stays unevaluated and the
+note says so ("... is not defined in this parse"). `inherits_class` is answered from the replay's `__inherit_cache` only when no
 reference that could inherit a class (an `inherit`, `inherit_defer`, `INHERIT` word, or an
 `include` / `require` outside a `.conf`) was left unfollowed for python or undefined
 variables, or followed with an uncertain value; otherwise the call stops as uncertain. The
@@ -410,8 +416,8 @@ BitBake (`get_base_dep` returns the text `${BASE_DEFAULT_DEPS}`).
 | `get_base_dep(d)` | `classes-global/base.bbclass` | kirkstone, scarthgap, Wrynose | `d.getVar('INHIBIT_DEFAULT_DEPS', False)` (unexpanded) truthy: `""`, else the text `${BASE_DEFAULT_DEPS}`. Decided from the expanded value: unset means the unexpanded one is unset, non-empty means it is non-empty (expansion and `:remove` act only on a value that is there); an empty expanded value is not evaluated. |
 | `gettext_dependencies(d)` | `classes-recipe/gettext.bbclass` | kirkstone, scarthgap, Wrynose | `INHIBIT_DEFAULT_DEPS` truthy and not `inherits(d, 'cross-canadian')`: `""`; `USE_NLS == 'no'`: `gettext-minimal-native`; else `gettext-native`. |
 | `gettext_oeconf(d)` | `classes-recipe/gettext.bbclass` | kirkstone, scarthgap, Wrynose | `USE_NLS == 'no'`: `--disable-nls`; `INHIBIT_DEFAULT_DEPS` truthy and not cross-canadian: `--disable-nls`; else `--enable-nls`. |
-| `gnome_verdir(v)` | `classes-recipe/gnomebase.bbclass` | kirkstone, scarthgap, Wrynose | `".".join(v.split(".")[:-1]) or v` on a string. The recipes' own redefinitions (`gcr`: `[:2]`; `libgudev`: `return v`) are other texts: not evaluated. |
-| `map_kernel_arch(a, d)` | `classes-recipe/kernel-arch.bbclass` | scarthgap, Wrynose (kirkstone's has no `loongarch` line: other text, not evaluated) | `valid_archs` read first (unset raises); the `re.match` patterns in order, reproduced as string tests (anchored at the start, `$` at the end; an `a` holding a newline is not evaluated): `(i.86\|athlon\|x86.64)$` `x86`, `arceb$` `arc`, `armeb$` `arm`, the four `aarch64` forms `arm64`, `loongarch(32\|64\|)$` `loongarch`, `mips(isa\|)(32\|64\|)(r6\|)(el\|)$` `mips`, prefix `mcf` `m68k`, `riscv(32\|64\|)(eb\|)$` `riscv`, prefix `ppc` / `powerpc` `powerpc`, `sh(3\|4)$` `sh`, prefix `bfin` `blackfin`, prefix `microblazeeb` / `microblazeel` `microblaze`, a word of `valid_archs` itself; else `a` when `TARGET_OS` does not start with `linux`, and otherwise the function calls `bb.error` and returns `None`: not evaluated. |
+| `gnome_verdir(v)` | `classes-recipe/gnomebase.bbclass` | kirkstone, scarthgap, Wrynose | `".".join(v.split(".")[:-1]) or v` on a string. The recipes' own redefinitions (`gcr`: `[:2]`; `libgudev`: `return v`) are other texts: interpreted. |
+| `map_kernel_arch(a, d)` | `classes-recipe/kernel-arch.bbclass` | scarthgap, Wrynose (kirkstone's has no `loongarch` line: another text) | `valid_archs` read first (unset raises); the `re.match` patterns in order, reproduced as string tests (anchored at the start, `$` at the end; an `a` holding a newline is not evaluated): `(i.86\|athlon\|x86.64)$` `x86`, `arceb$` `arc`, `armeb$` `arm`, the four `aarch64` forms `arm64`, `loongarch(32\|64\|)$` `loongarch`, `mips(isa\|)(32\|64\|)(r6\|)(el\|)$` `mips`, prefix `mcf` `m68k`, `riscv(32\|64\|)(eb\|)$` `riscv`, prefix `ppc` / `powerpc` `powerpc`, `sh(3\|4)$` `sh`, prefix `bfin` `blackfin`, prefix `microblazeeb` / `microblazeel` `microblaze`, a word of `valid_archs` itself; else `a` when `TARGET_OS` does not start with `linux`, and otherwise the function calls `bb.error` and returns `None`: not evaluated. |
 | `map_uboot_arch(a, d)` | `classes-recipe/kernel-arch.bbclass` | kirkstone, scarthgap, Wrynose | prefix `ppc` / `powerpc`: `ppc`; `i.86$`: `x86`; else `a`. |
 
 Checked: every expected value in `pyexpr.rs`'s tests (`class_functions`,
@@ -419,8 +425,37 @@ Checked: every expected value in `pyexpr.rs`'s tests (`class_functions`,
 with a datastore stub; `tests/eval_classfn.rs` runs them through the replay with the
 definitions copied into `tests/fixtures/classfn/realdefs.bbclass`. Rejected: busybox's
 `features_to_busybox_conf` / `_del` (recipe code, `busybox.inc`; pure, but built on a nested
-helper mutating lists: not added), `gnome_verdir`'s recipe variants, functions reading the
-host or files (as listed below).
+helper mutating lists: not added), functions reading the host or files (as listed below).
+
+#### Class functions interpreted
+
+Every other function the classes define is run from **the text of the definition in force**
+(`src/eval/pydef.rs`): the last `def` of the name the parse executed, read from the file it
+is in. No function is known by name and nothing is copied from OE-core, so a layer that brings
+its own version of a class gets the values its version gives.
+
+- **Statements**: assignment to a name, a tuple of names or a list item; `+=`;
+  `x.append(v)`, `x.extend(v)`; `if` / `elif` / `else`; `for` (no `else`) with `break` and
+  `continue`; `return`, `pass`, docstrings, comments, `import` of `re`, `os`, `bb`, `oe`.
+  Expressions are those above plus the function's local names and `re.sub(pattern, repl, s)` for
+  ASCII text and patterns that python and Rust's `regex` read alike. Anything else (`try`,
+  `while`, `with`, `raise`, `lambda`, a nested `def`, `open`) stops the evaluation only when it
+  is reached: a `raise` for an unknown architecture does no harm for a known one. `global` and
+  `yield` refuse the whole function.
+- **Lists**: values are copies here, references in python. A list changed in place while
+  another name, list, call or loop may hold the same one is not evaluated.
+- **Bounds**: 12 nested calls, 50,000 steps per evaluation, 1 MiB per value.
+- **Which definition**: not certain, so not evaluated, when a file that was not read, or was
+  read through an uncertain value, could define the name again. A `.conf` file cannot.
+- What the function reads must be certain, as above. When it stops, the value is flagged and
+  the note names the construct and the function (``  `try` in pypi_package()``).
+
+Checked against CPython: `tests/fixtures/pyexpr/defs.py` (made-up functions for every statement,
+and for what must be refused) is part of the oracle below. `live_defs` of
+`tests/pyexpr_oracle.rs` with `tests/fixtures/pyexpr/defs_check.py` calls every class function of
+whole layers with many values and lets python repeat those that were evaluated: of the 459
+functions of OE-core and meta-openembedded (Wrynose) 119 give a value for some input, 31,375
+calls, none different (2026-12-16). The rest mostly read files, run programs or write variables.
 
 Not evaluated: `oe.utils.set_intersect` (it returns `" ".join(val1 & val2)`, a set of
 several strings in python's hash order: COMBINED_FEATURES stays flagged), and every other
@@ -433,8 +468,7 @@ and only from `sous-chef.toml [build_host]`, never from the host sous-chef runs 
 that open files of the sysroot or the kernel build directory, `bb.fetch.get_checksum_file_list`,
 `oe.utils.get_host_gcc_version`. Functions a class defines with `def`
 (`meson_array`, `systemd_filter_services`, `all_multilib_tune_values`, ...) are metadata
-code and are not interpreted, apart from the allowlisted class functions above, checked by
-their text. `bb.parse.vars_from_file` (`PN`, `PV` from the
+code: interpreted as far as "Class functions interpreted" goes. `bb.parse.vars_from_file` (`PN`, `PV` from the
 file name) is computed by the replay itself ("Replay").
 
 **Corpus** (the `${@...}` of OE-core, meta-arm and meta-kiss* in the live workspace, lines
@@ -459,9 +493,9 @@ decides `PACKAGE_ARCH` and so every target recipe's `WORKDIR`, `S`, `B`, `T` and
 
 **Checked against the real helpers**: `tests/fixtures/pyexpr/oracle.tsv`, written by
 `tests/fixtures/pyexpr/oracle.py` with BitBake 2.18's `lib/bb` and OE-core Wrynose's
-`meta/lib` imported, runs 146 expressions over 114 pairs of values (unset, empty, spaces and
-tabs, `Yes`, `0`, versions, ...): of the 14,062 cases where python succeeds sous-chef
-evaluates 13,601 with the same `str()` and leaves the rest; where python raises (2,582)
+`meta/lib` imported, runs some 360 expressions over 114 pairs of values (unset, empty, spaces and
+tabs, `Yes`, `0`, versions, ...): of the 36,563 cases where python succeeds sous-chef
+evaluates 32,574 with the same `str()` and leaves the rest; where python raises (4,705)
 sous-chef never evaluates (`tests/pyexpr_oracle.rs`).
 
 **Where it takes effect**: everything that expands a value: `var`, the `recipe` views,
@@ -3605,7 +3639,8 @@ in the live environment:
 ## What the static evaluator cannot do
 
 - `${@python expression}` in values, apart from the pure helpers of "Inline python
-  evaluated statically" (x1) reading certain values
+  evaluated statically" and class functions within "Class functions interpreted", reading
+  certain values
 - anonymous python functions and event handlers (since `acc-overflag` a write whose
   condition is false on static values is known not to happen: "Anonymous python writes
   that cannot happen")

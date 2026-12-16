@@ -992,7 +992,7 @@ python3	RRECOMMENDS:python3-crypt	equal
 python3	RRECOMMENDS:python3-ctypes	equal	
 python3	SECTION	equal	
 python3	SKIPPED_TESTS	equal	
-python3	SSTATE_HASHEQUIV_FILEMAP	flagged	unevaluated_python
+python3	SSTATE_HASHEQUIV_FILEMAP	equal	
 python3	SSTATE_SCAN_FILES	equal	
 python3	SUMMARY	equal	
 python3	SYSROOT_DIRS	equal	

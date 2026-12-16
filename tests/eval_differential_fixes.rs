@@ -267,7 +267,7 @@ fn a_fragment_list_that_needs_python_flags_the_builtin_variables() {
         fragment_build(
             r,
             FRAGMENTS_4,
-            "OE_FRAGMENTS = \"${@os.path.join('machine', 'boardx')}\"\n",
+            "OE_FRAGMENTS = \"${@bb.utils.which('machine', 'boardx')}\"\n",
         );
         // A weak default is allowed next to a built-in fragment.
         append_to(r, "build/conf/local.conf", "MACHINE ??= \"qemux86\"\n");

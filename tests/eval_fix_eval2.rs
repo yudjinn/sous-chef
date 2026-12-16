@@ -176,7 +176,7 @@ fn deferred_inherit_with_python_text_is_still_refused() {
         append_to(
             root,
             "meta-core/classes/base.bbclass",
-            "OTHER_CLASSES = \"${@os.path.join('toolchain', 'clang')}\"\ninherit_defer ${OTHER_CLASSES}\n",
+            "OTHER_CLASSES = \"${@bb.utils.which('toolchain', 'clang')}\"\ninherit_defer ${OTHER_CLASSES}\n",
         );
     });
     let ds = eval(&fx, Some("hello"));

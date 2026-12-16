@@ -1414,7 +1414,7 @@ refused one stays and sets `unevaluated_python` as before. `DataStore::python_lo
 (`overrides::PythonLog`: the value's own expressions and, when it consulted an override,
 those of `OVERRIDES`) feeds one note line in `var`, `overrides` and `deps`
 (`var::python_eval_notes`); since x7 the evaluated `recipe` views' note says "only
-allowlisted python helpers evaluated" instead of "python not run". There is no switch in
+simple python evaluated" instead of "python not run". There is no switch in
 `sous-chef.toml`: an evaluated value is exact by construction (`tests/pyexpr_oracle.rs`
 checks it against the real helpers). Anonymous python is still never run.
 
@@ -1543,6 +1543,13 @@ texts are constants in `classfn.rs`, each with its source; bitbake-semantics.md,
 functions evaluated statically", has the table (file, releases, semantics, why pure). Also
 new in the subset: slices `x[a:b]` of lists and strings, and
 `oe.utils.class_filter_features` (`Func::OeClassFilterFeatures`).
+
+**Class functions interpreted (`eval/pydef.rs`).** `PyDef::parse(name, text)` reads a `def` into
+statements over `pyexpr::Node`; `PyDef::call` runs it in a `Frame`, an `Env` with the local names
+over the caller's `Env`. `Env::class_def(name)` gives the definition: `DataStore::class_function`
+reads its text from `ReplayNotes::def_texts` (the file and lines of the last `def` the replay
+executed, or the overlay's text), so the layers' own version is what runs. A name of `classfn`
+whose text is not the verified one goes the same way.
 
 **Class-extension read filters (`eval/variant.rs`).** `VarFilter { Native { pn, bpn, regex,
 selfref }, Suffix { extname, prefixes }, SuffixDeps { extname, prefixes } }` (`apply`,

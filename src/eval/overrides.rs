@@ -209,6 +209,10 @@ impl Source for Eval<'_> {
         self.ds.class_fn_defined(f)
     }
 
+    fn class_def(&self, name: &str) -> Result<super::pydef::PyDef, super::pyexpr::Stop> {
+        self.ds.class_function(name)
+    }
+
     fn inherits_class(&self, klass: &str) -> Option<bool> {
         self.ds.inherits_class_certain(klass)
     }

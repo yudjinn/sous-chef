@@ -661,7 +661,7 @@ fn unfollowed_references_are_recorded() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("refs_1.0.bb"),
-            "require missing.inc\ninclude also-missing.inc\ninclude ${@os.path.basename('x')}.inc\n\
+            "require missing.inc\ninclude also-missing.inc\ninclude ${@os.path.abspath('x')}.inc\n\
              require ${NOT_SET}.inc\ninherit nosuchclass\ninherit autotoolsish autotoolsish\n\
              require refs_1.0.bb\nrequire self.inc\n",
         )

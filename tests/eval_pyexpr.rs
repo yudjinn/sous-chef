@@ -118,7 +118,7 @@ fn immediate_assignment_reads_the_datastore_of_that_moment() {
             r,
             "imm",
             "X = \"one\"\n\
-             EARLY := \"${@d.getVar('X') + '-' + str(1) if False else d.getVar('X')}\"\n\
+             EARLY := \"${@d.getVar('X') + '-' + repr(1) if False else d.getVar('X')}\"\n\
              LAZY = \"${@d.getVar('X')}\"\n\
              BEFORE := \"${@d.getVar('Y') or 'unset'}\"\n\
              Y = \"y\"\n\
@@ -126,8 +126,8 @@ fn immediate_assignment_reads_the_datastore_of_that_moment() {
         );
     });
     let ds = eval(&fx, "imm");
-    // `str(1)` is outside the subset: the whole expression stays (it is never partly run).
-    assert!(ds.value("EARLY").unwrap().unevaluated_python);
+    // `repr(1)` is outside the subset, but python does not come to it either.
+    assert_eq!(certain(&ds, "EARLY"), "one");
     assert_eq!(certain(&ds, "LAZY"), "two");
     assert_eq!(certain(&ds, "BEFORE"), "unset");
 }

@@ -127,7 +127,7 @@ fn verified_definitions_are_evaluated() {
 }
 
 #[test]
-fn other_definitions_are_not_evaluated() {
+fn other_definitions_are_interpreted_or_flagged() {
     let fx = modified(|r| {
         // A recipe's own gnome_verdir (OE-core's gcr does this) after the class's.
         recipe(
@@ -142,16 +142,9 @@ fn other_definitions_are_not_evaluated() {
         recipe(r, "nodefs", USES);
     });
     let ds = eval(&fx, "redef");
-    assert!(flagged(&ds, "GV").contains("${@gnome_verdir("));
+    // The recipe's own definition is the one that runs.
+    assert_eq!(certain(&ds, "GV"), "1.0");
     assert_eq!(certain(&ds, "BASEDEP"), "virtual/libc");
-    let log = ds.python_log("GV");
-    assert!(
-        log.own.iter().any(|e| !e.evaluated
-            && e.why
-                .as_deref()
-                .is_some_and(|w| w.contains("other than the verified one"))),
-        "{log:?}"
-    );
     let ds = eval(&fx, "nodefs");
     for v in ["AUTO", "BASEDEP", "GD", "GO", "GV", "FP"] {
         flagged(&ds, v);
@@ -161,7 +154,88 @@ fn other_definitions_are_not_evaluated() {
         log.own.iter().any(|e| e
             .why
             .as_deref()
-            .is_some_and(|w| w.contains("base_set_filespath is defined at"))),
+            .is_some_and(|w| w.contains("in base_set_filespath()"))),
+        "{log:?}"
+    );
+}
+
+/// `pypi.bbclass` of OE-core, shortened.
+const PYPI: &str = "def pypi_package(d):\n    bpn = d.getVar('BPN')\n    \
+    if bpn.startswith('python3-'):\n        return bpn[8:]\n    return bpn\n\n\
+    PYPI_PACKAGE ?= \"${@pypi_package(d)}\"\n\
+    def pypi_src_uri(d):\n    \"\"\"\n    A docstring.\n    \"\"\"\n    \
+    package = d.getVar('PYPI_PACKAGE')\n    \
+    archive = d.expand('${PYPI_PACKAGE}-${PV}.tar.gz')\n    \
+    return 'https://example.org/%s/%s/%s' % (package[0], package, archive)\n\n\
+    PYPI_SRC_URI ?= \"${@pypi_src_uri(d)}\"\n";
+
+#[test]
+fn a_class_function_runs_as_the_layers_define_it() {
+    let uses = "inherit mypypi\nSRC_URI = \"${PYPI_SRC_URI}\"\n";
+    let fx = modified(|r| {
+        write(r, "meta-core/classes/mypypi.bbclass", PYPI);
+        recipe(r, "python3-foo", uses);
+    });
+    let ds = eval(&fx, "python3-foo");
+    assert_eq!(certain(&ds, "PYPI_PACKAGE"), "foo");
+    assert_eq!(
+        certain(&ds, "SRC_URI"),
+        "https://example.org/f/foo/foo-1.0.tar.gz"
+    );
+    let log = ds.python_log("PYPI_SRC_URI");
+    assert!(
+        log.own
+            .iter()
+            .any(|e| e.evaluated && e.code == "pypi_src_uri(d)"),
+        "{log:?}"
+    );
+
+    // A layer earlier in BBPATH brings its own version of the class: that one counts.
+    let fx = modified(|r| {
+        write(r, "meta-core/classes/mypypi.bbclass", PYPI);
+        write(
+            r,
+            "meta-mine/classes/mypypi.bbclass",
+            &PYPI.replace("example.org", "mirror.example.com"),
+        );
+        let conf = r.join("meta-mine/conf/layer.conf");
+        let text = fs::read_to_string(&conf).unwrap();
+        let first = text.replace("BBPATH .= \":${LAYERDIR}\"", "BBPATH =. \"${LAYERDIR}:\"");
+        assert_ne!(text, first);
+        fs::write(conf, first).unwrap();
+        recipe(r, "python3-foo", uses);
+    });
+    assert_eq!(
+        certain(&eval(&fx, "python3-foo"), "SRC_URI"),
+        "https://mirror.example.com/f/foo/foo-1.0.tar.gz"
+    );
+}
+
+#[test]
+fn a_class_function_that_may_be_defined_again_stays_flagged() {
+    let fx = modified(|r| {
+        write(r, "meta-core/classes/mypypi.bbclass", PYPI);
+        // Which class this inherits is not known.
+        recipe(
+            r,
+            "python3-foo",
+            "inherit mypypi\ninherit ${@bb.utils.which('a', 'b')}\n",
+        );
+        recipe(
+            r,
+            "python3-bar",
+            "inherit mypypi\ndef pypi_package(d):\n    try:\n        \
+             return d.getVar('PN')\n    except KeyError:\n        return ''\n",
+        );
+    });
+    flagged(&eval(&fx, "python3-foo"), "PYPI_PACKAGE");
+    let ds = eval(&fx, "python3-bar");
+    flagged(&ds, "PYPI_PACKAGE");
+    let log = ds.python_log("PYPI_PACKAGE");
+    assert!(
+        log.own
+            .iter()
+            .any(|e| e.why.as_deref().is_some_and(|w| w.contains("`try`"))),
         "{log:?}"
     );
 }

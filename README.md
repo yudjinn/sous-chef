@@ -176,11 +176,12 @@ meta-openembedded layers (4260 files), on a faster machine: first index 1.0 s, r
 
 ### What it does not do
 
-Python is not run. A `${@...}` expression made only of an allowlist of pure helpers
+Python itself is not run. A `${@...}` expression made only of an allowlist of pure helpers
 (`bb.utils.contains`, `oe.utils.conditional`, `d.getVar`, string methods, ...; the list
 and each helper's source are in docs/bitbake-semantics.md, "Inline python evaluated
-statically") is evaluated by sous-chef's own interpreter with python's semantics, and the
-answer says it was; anything else in `${@...}`, every anonymous python function, python
+statically") and of simple functions your classes define is evaluated by sous-chef's own
+interpreter with python's semantics, and the answer says it was. A class function is read from
+the layer whose definition is in force, so your own version of a class counts; anything else in `${@...}`, every anonymous python function, python
 tasks and anything that would read the host (files, the environment, the clock) is never
 evaluated, and an answer that depends on it says so instead of guessing. sous-chef never builds anything by itself: BitBake runs only when the `bitbake`
 tool (or authoritative `var`) is called, and the hooks never start it. It writes only to
@@ -393,7 +394,7 @@ SUMMARY	GNU Hello stand-in	meta-core:recipes-core/hello/hello.inc:1
 LICENSE	MIT	meta-core:recipes-core/hello/hello.inc:5
 SRC_URI	4 entries from 4 applied operations; 1 inactive operation (override not active)	-
 DEPENDS	3 entries from 2 applied operations	-
-note: key values are evaluated for MACHINE=qemux86 DISTRO=testdistro (static replay of the configuration, classes, recipe and bbappends; only allowlisted python helpers evaluated); use var for the full history
+note: key values are evaluated for MACHINE=qemux86 DISTRO=testdistro (static replay of the configuration, classes, recipe and bbappends; only simple python evaluated); use var for the full history
 ```
 
 `var` with `name: "EXTRA_OECONF"`, `recipe: "hello"`, `machine: "boardx"`: every operation
@@ -676,7 +677,7 @@ edit = false       # the reindex and lint after an edit
 
 - **Static.** The index, `recipe`, `var`, `overrides`, `deps`, `lint` and `scaffold` read the
   layers themselves and need no build environment. Inline python of the allowlisted pure
-  helpers is evaluated (and said so); other inline python is marked (`depends on python, not
+  helpers and of simple class functions is evaluated (and said so); other inline python is marked (`depends on python, not
   evaluated`), and anonymous python, which is never run, is named in a warning when it
   changes a variable (see [Accuracy](#accuracy)).
 - **Needs BitBake.** `bitbake`, `log`, and `var` with `authoritative: true` (which runs

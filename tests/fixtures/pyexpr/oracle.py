@@ -5,6 +5,7 @@ usage: oracle.py <bitbake/lib> <openembedded-core/meta/lib> <out.tsv>
 """
 import itertools
 import json
+import os
 import re
 import sys
 
@@ -121,6 +122,74 @@ codes += [
     "bb.utils.to_boolean(string=d.getVar('V'))",
 ]
 
+codes += [
+    "[x for x in d.getVar('V')]",
+    "' '.join([x + '1' for x in d.getVar('V').split() if x != 'a'])",
+    "' '.join(x for x in d.getVar('V').split())",
+    "any(x == 'a' for x in d.getVar('V').split())",
+    "all(x for x in d.getVar('V').split(' '))",
+    "' '.join(sorted(d.getVar('V').split()))",
+    "''.join(list(d.getVar('V')))",
+    "d.getVar('V')[0]",
+    "d.getVar('V')[::-1]",
+    "d.getVar('V').split()[::-1][0]",
+    "d.getVar('V') is None",
+    "d.getVar('V') is not None and 1",
+    "len(d.getVar('V')) - 2",
+    "str(d.getVar('V'))",
+    "str(True) + str(3)",
+    "f\"{d.getVar('V')}x\"",
+    "f'{1}{{}}'",
+    "r'\\d' + d.getVar('V')",
+    "'{}-{}'.format(d.getVar('V'), d.getVar('W'))",
+    "'{}'.format()",
+    "'{0}'.format(d.getVar('V'))",
+    "'}'.format(1)",
+    "d.getVar('V').lstrip('a')",
+    "d.getVar('V').rstrip()",
+    "'|'.join(d.getVar('V').split(' ', 1))",
+    "'|'.join(d.getVar('V').rsplit(' ', 1))",
+    "'|'.join(d.getVar('V').split(' ', 0))",
+    "'|'.join(d.getVar('V').rsplit('.', 0))",
+    "'|'.join(d.getVar('V').rsplit('.'))",
+    "'|'.join(d.getVar('V').rsplit())",
+    "'|'.join(d.getVar('V').partition(' '))",
+    "'|'.join(d.getVar('V').rpartition(' '))",
+    "d.getVar('V').find('a')",
+    "d.getVar('V').count('a')",
+    "d.getVar('V').removeprefix('lib32-')",
+    "d.getVar('V').removesuffix('-native')",
+    "d.getVar('V').isdigit()",
+    "d.getVar('V').startswith(('a', 'x'))",
+    "d.getVar('V').endswith(())",
+    "d.getVar('V') in ('a', '1')",
+    "('a', 'b')[0]",
+    "('a', 'b')[1:][0]",
+    "('a',) + ('b',) == ('a', 'b')",
+    "('a',) == ['a']",
+    "(d.getVar('V'), d.getVar('W'))[bool(d.getVar('V'))]",
+    "os.path.basename(d.getVar('V'))",
+    "unknown_name",
+    "[d for d in 'ab']",
+    "''.join([x for x in 'ab' for y in 'cd'])",
+]
+PATHS = ["", "/", "//", "///", "a", "/a", "a/", "//a//b/", "a/../b", "../a", "/../a", "a/..", "./a/.",
+         "//..//a", "a/b/../../..", "/a/b/../c"]
+for p in PATHS:
+    for f in ["normpath", "dirname", "basename", "isabs"]:
+        codes.append(f"os.path.{f}('{p}')")
+    codes.append(f"os.path.join('{p}', 'b', '')")
+    codes.append(f"os.path.join('a', '{p}', 'c')")
+
+# The class functions of defs.py, called as `${@f(d)}`.
+defs_text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "defs.py")).read()
+defs = {"bb": bb, "oe": oe, "os": os}
+exec(compile(defs_text, "defs.py", "exec"), defs)
+called = re.findall(r"^def (\w+)\(d\):", defs_text, re.M)
+codes += [f + "(d)" for f in called]
+codes += ["f_no_d()", "f_missing(d)", "f_helper('a', suffix='b', text='c')", "f_helper(suffix='b')",
+          "f_helper(text=d.getVar('V'), suffix='b')", "'%s' % f_prefix(d)"]
+
 out = open(sys.argv[3], "w")
 pairs = list(itertools.product(VALUES, ["a b", None, "", "a", "2:1.0-r0", "4.9"]))
 out.write("#V\t" + "\t".join(json.dumps(v) for v, _ in pairs) + "\n")
@@ -137,7 +206,7 @@ for code in codes:
         flags = {"V[f]": v} if v is not None else {}
         d = D(vars, flags)
         try:
-            ctx = {"bb": bb, "oe": oe, "d": d}
+            ctx = dict(defs, d=d)
             r = str(eval(compile(code.strip(), "<expansion>", "eval"), ctx, {"d": d}))
         except Exception as e:  # noqa: BLE001
             r = "ERROR:" + type(e).__name__

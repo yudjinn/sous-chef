@@ -86,19 +86,19 @@ cargo test --release --test differential differential_survey -- --ignored --noca
 
 BitBake gave values for 362; most of the others it skips in this configuration. Of 12381 values:
 
-| | first run | after the fix |
-|---|---|---|
-| equal | 11872 | 11838 |
-| flagged, and different | 467 | 534 |
-| known gap (`python-at-parse`) | 9 | 9 |
-| **wrong without a flag** | **33** | **0** |
-| equal, but flagged | 315 | 354 |
+| | first run | after the fix | class functions interpreted |
+|---|---|---|---|
+| equal | 11872 | 11838 | 12099 |
+| flagged, and different | 467 | 534 | 273 |
+| known gap (`python-at-parse`) | 9 | 9 | 9 |
+| **wrong without a flag** | **33** | **0** | **0** |
+| equal, but flagged | 315 | 354 | 255 |
 
 The 33 were `OVERRIDES`, `FILESPATH` and `DEPENDS` of 12 allarch recipes: `allarch.bbclass` hands
 `d` to `oe.utils.make_arch_independent`, whose writes were not looked at (bitbake-semantics.md,
 "Python library functions"). The 9 are `RDEPENDS:<pn>` that python alone sets; `var` says
-`final (uncertain): ... is not set` for them. Most flags have few causes: the python of
-`TARGET_OS` (`ABIEXTENSION`), `pypi_src_uri(d)`, `base_set_filespath`. `classes.tsv` of the
+`final (uncertain): ... is not set` for them. Most flags left are of allarch
+recipes, whose python writes `TARGET_OS`, `TUNE_FEATURES` and others. `classes.tsv` of the
 recorded results lists only what differs.
 
 ## Other releases: Scarthgap and Kirkstone (acc-releases)

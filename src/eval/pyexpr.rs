@@ -39,6 +39,7 @@
 use std::cmp::Ordering;
 
 use super::classfn::ClassFn;
+use super::pydef::{Frame, PyDef};
 
 /// Maximum nesting of the parser (brackets, calls, operators).
 const MAX_NESTING: usize = 64;
@@ -72,6 +73,23 @@ pub trait Env {
     /// `bb.data.inherits_class(klass, d)`, when certain.
     fn inherits_class(&mut self, _klass: &str) -> Result<bool, Stop> {
         Err(unsupported("bb.data.inherits_class here"))
+    }
+    /// The definition of the class function `name` in force ([`super::pydef`]). By default there
+    /// is none.
+    fn class_def(&mut self, name: &str) -> Result<PyDef, Stop> {
+        Err(unsupported(format!("the name `{name}`")))
+    }
+    /// A local variable of the running class function or comprehension.
+    fn local(&mut self, _name: &str) -> Option<PyVal> {
+        None
+    }
+    /// How many class functions are running.
+    fn depth(&self) -> usize {
+        0
+    }
+    /// One more step of a loop or a function.
+    fn step(&mut self) -> Result<(), Stop> {
+        Ok(())
     }
     /// What the build host's `os.uname()` gives for `read`: only from `sous-chef.toml
     /// [build_host]`, never from the host sous-chef runs on. By default not known.
@@ -126,6 +144,7 @@ pub enum PyVal {
     Int(i128),
     Str(String),
     List(Vec<PyVal>),
+    Tuple(Vec<PyVal>),
     /// The datastore `d`.
     D,
 }
@@ -138,18 +157,19 @@ impl PyVal {
             PyVal::Bool(b) => *b,
             PyVal::Int(i) => *i != 0,
             PyVal::Str(s) => !s.is_empty(),
-            PyVal::List(l) => !l.is_empty(),
+            PyVal::List(l) | PyVal::Tuple(l) => !l.is_empty(),
             PyVal::D => return Err(unsupported("the truth value of d")),
         })
     }
 
-    fn type_name(&self) -> &'static str {
+    pub(super) fn type_name(&self) -> &'static str {
         match self {
             PyVal::None => "None",
             PyVal::Bool(_) => "bool",
             PyVal::Int(_) => "int",
             PyVal::Str(_) => "str",
             PyVal::List(_) => "list",
+            PyVal::Tuple(_) => "tuple",
             PyVal::D => "d",
         }
     }
@@ -164,14 +184,90 @@ pub fn to_text(v: &PyVal) -> Result<String, Stop> {
         PyVal::Bool(false) => Ok("False".into()),
         PyVal::Int(i) => Ok(i.to_string()),
         PyVal::Str(s) => Ok(s.clone()),
-        PyVal::List(_) => Err(unsupported("str() of a list")),
+        PyVal::List(_) | PyVal::Tuple(_) => Err(unsupported("str() of a list")),
         PyVal::D => Err(unsupported("str() of d")),
     }
 }
 
-fn unsupported(why: impl Into<String>) -> Stop {
+pub(super) fn unsupported(why: impl Into<String>) -> Stop {
     Stop::Unsupported(why.into())
 }
+
+/// The most text one value may hold.
+pub(super) const MAX_TEXT: usize = 1 << 20;
+
+/// About how much memory a value takes.
+pub(super) fn size(v: &PyVal) -> usize {
+    match v {
+        PyVal::Str(s) => s.len() + 8,
+        PyVal::List(i) | PyVal::Tuple(i) => i.iter().map(size).sum::<usize>() + 8,
+        _ => 8,
+    }
+}
+
+fn sized(v: PyVal) -> Result<PyVal, Stop> {
+    if size(&v) > MAX_TEXT {
+        return Err(unsupported("a value too large"));
+    }
+    Ok(v)
+}
+
+/// The items python iterates over.
+pub(super) fn items(v: PyVal) -> Result<Vec<PyVal>, Stop> {
+    match v {
+        PyVal::List(i) | PyVal::Tuple(i) => Ok(i),
+        PyVal::Str(s) => Ok(s.chars().map(|c| PyVal::Str(c.to_string())).collect()),
+        other => Err(unsupported(format!("a loop over {}", other.type_name()))),
+    }
+}
+
+/// `a + b`.
+pub(super) fn add(a: PyVal, b: PyVal) -> Result<PyVal, Stop> {
+    let int = |v: &PyVal| match v {
+        PyVal::Int(i) => Some(*i),
+        PyVal::Bool(b) => Some(i128::from(*b)),
+        _ => None,
+    };
+    if let (Some(x), Some(y)) = (int(&a), int(&b)) {
+        return x
+            .checked_add(y)
+            .map(PyVal::Int)
+            .ok_or_else(|| unsupported("an integer too large"));
+    }
+    match (a, b) {
+        (PyVal::Str(mut x), PyVal::Str(y)) => {
+            x.push_str(&y);
+            sized(PyVal::Str(x))
+        }
+        (PyVal::List(mut x), PyVal::List(y)) => {
+            x.extend(y);
+            sized(PyVal::List(x))
+        }
+        (PyVal::Tuple(mut x), PyVal::Tuple(y)) => {
+            x.extend(y);
+            sized(PyVal::Tuple(x))
+        }
+        (a, b) => Err(unsupported(format!(
+            "{} + {} (a TypeError or arithmetic)",
+            a.type_name(),
+            b.type_name()
+        ))),
+    }
+}
+
+/// What a parser needs to know of the function the code stands in.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Names {
+    /// Its local variables, which hide everything else.
+    pub local: std::collections::BTreeSet<String>,
+    /// `re` was imported.
+    pub re: bool,
+}
+
+/// Names the parser gives a meaning, when no local variable hides them.
+pub(super) const SPECIAL: &[&str] = &[
+    "d", "os", "bb", "oe", "re", "len", "bool", "int", "str", "any", "all", "sorted", "list",
+];
 
 /// A short form of `code` for a note: whole when short, else the called name with its first
 /// argument (`bb.utils.contains('DISTRO_FEATURES', ...)`), else cut.
@@ -208,8 +304,70 @@ pub fn short(code: &str) -> String {
 enum Tok {
     Name(String),
     Str(String),
+    /// An f-string: text, and code between braces.
+    Formatted(Vec<(String, bool)>),
     Int(i128),
     Op(&'static str),
+}
+
+/// The parts of the f-string starting at the quote `c[i]`, and where it ends. `{{` and `}}` are
+/// braces; a conversion (`!r`), a format (`:>3`) or `=` is outside the subset.
+fn formatted(c: &[char], i: usize) -> Result<(Tok, usize), Stop> {
+    let q = c[i];
+    let bad = || unsupported("an f-string outside the subset");
+    if c.get(i + 1) == Some(&q) && c.get(i + 2) == Some(&q) {
+        return Err(bad());
+    }
+    let mut parts: Vec<(String, bool)> = Vec::new();
+    let mut text = String::new();
+    let mut j = i + 1;
+    loop {
+        match c.get(j) {
+            None | Some('\\') => return Err(bad()),
+            Some(x) if *x == q => break,
+            Some('{') if c.get(j + 1) == Some(&'{') => {
+                text.push('{');
+                j += 2;
+            }
+            Some('}') if c.get(j + 1) == Some(&'}') => {
+                text.push('}');
+                j += 2;
+            }
+            Some('}') => return Err(bad()),
+            Some('{') => {
+                let mut code = String::new();
+                let mut quote = None;
+                let mut depth = 0usize;
+                j += 1;
+                loop {
+                    let Some(&x) = c.get(j) else {
+                        return Err(bad());
+                    };
+                    j += 1;
+                    match (quote, x) {
+                        (_, x) if x == q => return Err(bad()),
+                        (Some(o), x) if x == o => quote = None,
+                        (Some(_), _) => {}
+                        (None, '\'' | '"') => quote = Some(x),
+                        (None, '}') if depth == 0 => break,
+                        (None, '!' | ':' | '=' | '{' | '\\') if depth == 0 => return Err(bad()),
+                        (None, '(' | '[') => depth += 1,
+                        (None, ')' | ']') => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                    code.push(x);
+                }
+                parts.push((std::mem::take(&mut text), false));
+                parts.push((code, true));
+            }
+            Some(x) => {
+                text.push(*x);
+                j += 1;
+            }
+        }
+    }
+    parts.push((text, false));
+    Ok((Tok::Formatted(parts), j + 1))
 }
 
 /// Python's whitespace for `str.split()` / `str.strip()` (`Py_UNICODE_ISSPACE`): Rust's
@@ -342,8 +500,29 @@ fn tokenize(code: &str) -> Result<Vec<Tok>, Stop> {
             if j < c.len() && !c[j].is_ascii() {
                 return Err(unsupported("a non-ASCII name"));
             }
-            if matches!(c.get(j), Some('\'' | '"')) {
-                return Err(unsupported("a string prefix"));
+            if let Some(&q @ ('\'' | '"')) = c.get(j) {
+                let prefix: String = c[i..j].iter().collect();
+                let (tok, end) = match prefix.as_str() {
+                    "r" | "R" => {
+                        // Backslashes stay; one before a quote keeps the string open.
+                        let mut e = j + 1;
+                        while c.get(e).is_some_and(|x| *x != q) {
+                            e += if c[e] == '\\' { 2 } else { 1 };
+                        }
+                        if e >= c.len() || e == j + 1 && c.get(e + 1) == Some(&q) {
+                            return Err(unsupported("a string outside the subset"));
+                        }
+                        (Tok::Str(c[j + 1..e].iter().collect()), e + 1)
+                    }
+                    "f" | "F" => formatted(&c, j)?,
+                    _ => return Err(unsupported("a string prefix")),
+                };
+                out.push(tok);
+                i = end;
+                if matches!(c.get(i), Some('\'' | '"')) {
+                    return Err(unsupported("implicit string concatenation"));
+                }
+                continue;
             }
             out.push(Tok::Name(c[i..j].iter().collect()));
             i = j;
@@ -410,6 +589,24 @@ pub enum Func {
     Bool,
     /// `int(x)` of an integer, a boolean or a decimal string.
     Int,
+    /// `str(x)` of a string, an integer, a boolean or `None`.
+    Str,
+    Any,
+    All,
+    /// `sorted(x)` of strings.
+    Sorted,
+    /// `list(x)`.
+    List,
+    /// `re.sub(pattern, repl, string)`, for patterns python and Rust read alike.
+    ReSub,
+    /// `bb.data.inherits_class(klass, d)`.
+    InheritsClass,
+    /// `os.path.join(a, ...)`.
+    PathJoin,
+    PathBasename,
+    PathDirname,
+    PathNormpath,
+    PathIsabs,
     /// A function a class defines with `def` ([`super::classfn`]).
     Class(ClassFn),
 }
@@ -516,7 +713,16 @@ impl Func {
             // Positional-only in python: an empty name never matches a keyword.
             Func::Len => &[("", None)],
             Func::Bool => &[("", Some(D::False))],
-            Func::Int => &[("", None)],
+            Func::Int | Func::Str | Func::Any | Func::All | Func::Sorted | Func::List => {
+                &[("", None)]
+            }
+            Func::ReSub => &[("pattern", None), ("repl", None), ("string", None)],
+            Func::InheritsClass => &[("klass", None), ("d", None)],
+            // Any number of arguments: bound in `eval_node`.
+            Func::PathJoin => &[],
+            Func::PathBasename | Func::PathDirname => &[("p", None)],
+            Func::PathNormpath => &[("path", None)],
+            Func::PathIsabs => &[("s", None)],
             Func::Class(ClassFn::BaseSetFilespath) => &[("path", None), ("d", None)],
             Func::Class(ClassFn::GnomeVerdir) => &[("v", None)],
             Func::Class(ClassFn::MapKernelArch | ClassFn::MapUbootArch) => {
@@ -557,6 +763,18 @@ impl Func {
             Func::Len => "len",
             Func::Bool => "bool",
             Func::Int => "int",
+            Func::Str => "str",
+            Func::Any => "any",
+            Func::All => "all",
+            Func::Sorted => "sorted",
+            Func::List => "list",
+            Func::ReSub => "re.sub",
+            Func::InheritsClass => "bb.data.inherits_class",
+            Func::PathJoin => "os.path.join",
+            Func::PathBasename => "os.path.basename",
+            Func::PathDirname => "os.path.dirname",
+            Func::PathNormpath => "os.path.normpath",
+            Func::PathIsabs => "os.path.isabs",
             Func::Class(f) => f.name(),
         }
     }
@@ -586,7 +804,7 @@ impl Dflt {
 
 /// A string method of the subset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Method {
+pub(super) enum Method {
     Split,
     Strip,
     Replace,
@@ -595,6 +813,18 @@ enum Method {
     Lower,
     Upper,
     Join,
+    Lstrip,
+    Rstrip,
+    Rsplit,
+    Partition,
+    Rpartition,
+    Find,
+    Count,
+    Removeprefix,
+    Removesuffix,
+    Isdigit,
+    /// `'{}'.format(...)`.
+    Format,
 }
 
 impl Method {
@@ -608,13 +838,24 @@ impl Method {
             "lower" => Method::Lower,
             "upper" => Method::Upper,
             "join" => Method::Join,
+            "lstrip" => Method::Lstrip,
+            "rstrip" => Method::Rstrip,
+            "rsplit" => Method::Rsplit,
+            "partition" => Method::Partition,
+            "rpartition" => Method::Rpartition,
+            "find" => Method::Find,
+            "count" => Method::Count,
+            "removeprefix" => Method::Removeprefix,
+            "removesuffix" => Method::Removesuffix,
+            "isdigit" => Method::Isdigit,
+            "format" => Method::Format,
             _ => return None,
         })
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CmpOp {
+pub(super) enum CmpOp {
     Eq,
     Ne,
     In,
@@ -630,8 +871,33 @@ enum CmpOp {
 pub struct Expr(Node);
 
 #[derive(Debug, Clone, PartialEq)]
-enum Node {
+pub(super) enum Node {
     Lit(PyVal),
+    /// A variable of a class function or a comprehension.
+    Name(String),
+    /// A function some class defines ([`Env::class_def`]).
+    UserCall {
+        name: String,
+        args: Vec<Node>,
+        kwargs: Vec<(String, Node)>,
+    },
+    /// `[elt for target in iter if cond ...]`, also as the only argument of a call.
+    Comp {
+        elt: Box<Node>,
+        target: Vec<String>,
+        iter: Box<Node>,
+        conds: Vec<Node>,
+    },
+    /// An f-string's parts.
+    Formatted(Vec<Node>),
+    /// `a - b` of integers.
+    Sub(Box<Node>, Box<Node>),
+    /// `x is None`; `true`: `is not`.
+    IsNone(Box<Node>, bool),
+    /// `x[::-1]`.
+    Reversed(Box<Node>),
+    /// Code outside the subset in a class function: an error once it is reached.
+    Unsupported(String),
     /// `os.uname()[4]` or `os.uname()[0].lower()` ([`Env::host`]).
     Host(HostRead),
     List(Vec<Node>),
@@ -650,7 +916,6 @@ enum Node {
     Slice(Box<Node>, Option<Box<Node>>, Option<Box<Node>>),
     /// `fmt % args`.
     Format(Box<Node>, Box<Node>),
-    /// A tuple: only the right operand of `%`.
     Tuple(Vec<Node>),
     Add(Box<Node>, Box<Node>),
     Not(Box<Node>),
@@ -676,8 +941,22 @@ impl Expr {
 impl Node {
     fn funcs(&self, out: &mut Vec<Func>) {
         match self {
-            Node::Lit(_) | Node::Host(_) => {}
-            Node::List(v) | Node::Tuple(v) => v.iter().for_each(|n| n.funcs(out)),
+            Node::Lit(_) | Node::Host(_) | Node::Name(_) | Node::Unsupported(_) => {}
+            Node::UserCall { args, kwargs, .. } => {
+                args.iter().for_each(|n| n.funcs(out));
+                kwargs.iter().for_each(|(_, n)| n.funcs(out));
+            }
+            Node::Comp {
+                elt, iter, conds, ..
+            } => {
+                elt.funcs(out);
+                iter.funcs(out);
+                conds.iter().for_each(|n| n.funcs(out));
+            }
+            Node::IsNone(a, _) | Node::Reversed(a) => a.funcs(out),
+            Node::List(v) | Node::Tuple(v) | Node::Formatted(v) => {
+                v.iter().for_each(|n| n.funcs(out))
+            }
             Node::Call { func, args, kwargs } => {
                 if !out.contains(func) {
                     out.push(*func);
@@ -691,6 +970,7 @@ impl Node {
             }
             Node::Index(a, b)
             | Node::Add(a, b)
+            | Node::Sub(a, b)
             | Node::And(a, b)
             | Node::Or(a, b)
             | Node::Format(a, b) => {
@@ -720,6 +1000,11 @@ impl Node {
 /// Parses `code` (the text between `${@` and `}`; python's surrounding whitespace is
 /// stripped first, as `python_sub` does). `Err` when anything is outside the subset.
 pub fn parse(code: &str) -> Result<Expr, Stop> {
+    parse_in(code, &Names::default()).map(Expr)
+}
+
+/// [`parse`] for code in a class function with these names.
+pub(super) fn parse_in(code: &str, names: &Names) -> Result<Node, Stop> {
     let toks = tokenize(code.trim_matches(py_space))?;
     if toks.is_empty() {
         return Err(unsupported("an empty expression"));
@@ -728,21 +1013,23 @@ pub fn parse(code: &str) -> Result<Expr, Stop> {
         toks,
         pos: 0,
         depth: 0,
+        names,
     };
     let n = p.expr()?;
     if p.pos != p.toks.len() {
         return Err(unsupported("text after the expression"));
     }
-    Ok(Expr(n))
+    Ok(n)
 }
 
 /// Positional and keyword arguments of a call.
 type Args = (Vec<Node>, Vec<(String, Node)>);
 
-struct Parser {
+struct Parser<'a> {
     toks: Vec<Tok>,
     pos: usize,
     depth: usize,
+    names: &'a Names,
 }
 
 const KEYWORDS: &[&str] = &[
@@ -752,7 +1039,7 @@ const KEYWORDS: &[&str] = &[
     "with", "yield",
 ];
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.pos)
     }
@@ -877,7 +1164,17 @@ impl Parser {
         let l = self.sum()?;
         let Some(op) = self.cmp_op() else {
             if self.is_kw("is") {
-                return Err(unsupported("`is`"));
+                self.pos += 1;
+                let not = self.is_kw("not");
+                self.pos += usize::from(not);
+                if !self.is_kw("None") {
+                    return Err(unsupported("`is`"));
+                }
+                self.pos += 1;
+                if self.cmp_op().is_some() || self.is_kw("is") {
+                    return Err(unsupported("a chained comparison"));
+                }
+                return Ok(Node::IsNone(Box::new(l), not));
             }
             return Ok(l);
         };
@@ -890,15 +1187,19 @@ impl Parser {
 
     fn sum(&mut self) -> Result<Node, Stop> {
         let mut l = self.term()?;
-        while self.is_op("+") {
-            self.pos += 1;
-            let r = self.term()?;
-            l = Node::Add(Box::new(l), Box::new(r));
+        loop {
+            if self.is_op("+") {
+                self.pos += 1;
+                let r = self.term()?;
+                l = Node::Add(Box::new(l), Box::new(r));
+            } else if self.is_op("-") {
+                self.pos += 1;
+                let r = self.term()?;
+                l = Node::Sub(Box::new(l), Box::new(r));
+            } else {
+                return Ok(l);
+            }
         }
-        if self.is_op("-") {
-            return Err(unsupported("subtraction"));
-        }
-        Ok(l)
     }
 
     /// `unary ('%' unary)*` (python's `*` level; only `%` is accepted).
@@ -960,7 +1261,20 @@ impl Parser {
                         "a positional argument after a keyword argument",
                     ));
                 }
-                args.push(self.expr()?);
+                let a = self.expr()?;
+                if self.is_kw("for") {
+                    // A generator, read to its end by what is called.
+                    if !args.is_empty() {
+                        return Err(unsupported("a generator beside other arguments"));
+                    }
+                    let a = self.comprehension(a)?;
+                    if !self.is_op(")") {
+                        return Err(unsupported("a generator beside other arguments"));
+                    }
+                    args.push(a);
+                    continue;
+                }
+                args.push(a);
             }
             if self.is_op(",") {
                 self.pos += 1;
@@ -970,6 +1284,42 @@ impl Parser {
         }
         self.depth -= 1;
         Ok((args, kwargs))
+    }
+
+    /// `for names in iter [if cond]...` after the element `elt`.
+    fn comprehension(&mut self, elt: Node) -> Result<Node, Stop> {
+        self.pos += 1;
+        let mut target = vec![self.name()?];
+        while self.is_op(",") {
+            self.pos += 1;
+            target.push(self.name()?);
+        }
+        // The element was read before its names were known.
+        if target
+            .iter()
+            .any(|t| SPECIAL.contains(&t.as_str()) || KEYWORDS.contains(&t.as_str()))
+        {
+            return Err(unsupported("a comprehension that hides a name"));
+        }
+        if !self.is_kw("in") {
+            return Err(unsupported("a comprehension outside the subset"));
+        }
+        self.pos += 1;
+        let iter = self.or_expr()?;
+        let mut conds = Vec::new();
+        while self.is_kw("if") {
+            self.pos += 1;
+            conds.push(self.or_expr()?);
+        }
+        if self.is_kw("for") || self.is_kw("async") {
+            return Err(unsupported("a comprehension with several `for`"));
+        }
+        Ok(Node::Comp {
+            elt: Box::new(elt),
+            target,
+            iter: Box::new(iter),
+            conds,
+        })
     }
 
     fn call(&mut self, func: Func) -> Result<Node, Stop> {
@@ -986,6 +1336,22 @@ impl Parser {
             Tok::Str(s) => {
                 self.pos += 1;
                 Ok(Node::Lit(PyVal::Str(s)))
+            }
+            Tok::Formatted(parts) => {
+                self.pos += 1;
+                self.nest()?;
+                let parts = parts
+                    .into_iter()
+                    .map(|(text, code)| {
+                        if code {
+                            parse_in(&text, self.names)
+                        } else {
+                            Ok(Node::Lit(PyVal::Str(text)))
+                        }
+                    })
+                    .collect::<Result<_, _>>()?;
+                self.depth -= 1;
+                Ok(Node::Formatted(parts))
             }
             Tok::Int(n) => {
                 self.pos += 1;
@@ -1033,7 +1399,14 @@ impl Parser {
                     }
                     items.push(self.expr()?);
                     if self.is_kw("for") {
-                        return Err(unsupported("a comprehension"));
+                        let elt = items
+                            .pop()
+                            .filter(|_| items.is_empty())
+                            .ok_or_else(|| unsupported("a comprehension"))?;
+                        let comp = self.comprehension(elt)?;
+                        self.eat_op("]")?;
+                        self.depth -= 1;
+                        return Ok(comp);
                     }
                     if self.is_op(",") {
                         self.pos += 1;
@@ -1050,6 +1423,25 @@ impl Parser {
                     "True" => Ok(Node::Lit(PyVal::Bool(true))),
                     "False" => Ok(Node::Lit(PyVal::Bool(false))),
                     "None" => Ok(Node::Lit(PyVal::None)),
+                    k if KEYWORDS.contains(&k) => Err(unsupported(format!("`{k}`"))),
+                    _ if self.names.local.contains(&n) => {
+                        if self.is_op("(") {
+                            return Err(unsupported("a call of a variable"));
+                        }
+                        Ok(Node::Name(n))
+                    }
+                    "str" if self.is_op("(") => self.call(Func::Str),
+                    "any" if self.is_op("(") => self.call(Func::Any),
+                    "all" if self.is_op("(") => self.call(Func::All),
+                    "sorted" if self.is_op("(") => self.call(Func::Sorted),
+                    "list" if self.is_op("(") => self.call(Func::List),
+                    "re" if self.names.re => {
+                        self.eat_op(".")?;
+                        match self.name()?.as_str() {
+                            "sub" => self.call(Func::ReSub),
+                            m => Err(unsupported(format!("re.{m} is not on the allowlist"))),
+                        }
+                    }
                     "len" if self.is_op("(") => self.call(Func::Len),
                     "bool" if self.is_op("(") => self.call(Func::Bool),
                     "int" if self.is_op("(") => self.call(Func::Int),
@@ -1065,10 +1457,38 @@ impl Parser {
                             Ok(Node::Lit(PyVal::D))
                         }
                     }
+                    "os" if matches!(self.peek_at(1), Some(Tok::Name(m)) if m == "path") => {
+                        self.pos += 2;
+                        self.eat_op(".")?;
+                        let f = self.name()?;
+                        let func = match f.as_str() {
+                            "join" => Func::PathJoin,
+                            "basename" => Func::PathBasename,
+                            "dirname" => Func::PathDirname,
+                            "normpath" => Func::PathNormpath,
+                            "isabs" => Func::PathIsabs,
+                            _ => {
+                                return Err(unsupported(format!(
+                                    "os.path.{f} is not on the allowlist"
+                                )));
+                            }
+                        };
+                        self.call(func)
+                    }
                     "os" => self.host_read(),
                     "bb" | "oe" => {
                         self.eat_op(".")?;
                         let module = self.name()?;
+                        if n == "bb" && module == "data" {
+                            self.eat_op(".")?;
+                            let f = self.name()?;
+                            if f != "inherits_class" {
+                                return Err(unsupported(format!(
+                                    "bb.data.{f} is not on the allowlist"
+                                )));
+                            }
+                            return self.call(Func::InheritsClass);
+                        }
                         if module != "utils" {
                             return Err(unsupported(format!(
                                 "{n}.{module} is not on the allowlist"
@@ -1088,7 +1508,20 @@ impl Parser {
                     }
                     _ => match ClassFn::from_name(&n) {
                         Some(f) if self.is_op("(") => self.call(Func::Class(f)),
-                        _ => Err(unsupported(format!("the name `{n}`"))),
+                        // A special name that is not called, or a module not imported.
+                        _ if SPECIAL.contains(&n.as_str()) => {
+                            Err(unsupported(format!("the name `{n}`")))
+                        }
+                        _ if self.is_op("(") => {
+                            self.pos += 1;
+                            let (args, kwargs) = self.args()?;
+                            Ok(Node::UserCall {
+                                name: n,
+                                args,
+                                kwargs,
+                            })
+                        }
+                        _ => Ok(Node::Name(n)),
                     },
                 }
             }
@@ -1164,8 +1597,18 @@ impl Parser {
                     Some(self.expr()?)
                 };
                 if self.is_op(":") {
-                    // `x[a:b]`; a step (`x[a:b:c]`) is not in the subset.
+                    // `x[a:b]`; of those with a step (`x[a:b:c]`) only `x[::-1]`.
                     self.pos += 1;
+                    if lo.is_none()
+                        && self.is_op(":")
+                        && matches!(self.peek_at(1), Some(Tok::Op("-")))
+                        && matches!(self.peek_at(2), Some(Tok::Int(1)))
+                        && matches!(self.peek_at(3), Some(Tok::Op("]")))
+                    {
+                        self.pos += 4;
+                        n = Node::Reversed(Box::new(n));
+                        continue;
+                    }
                     let hi = if self.is_op("]") {
                         None
                     } else {
@@ -1272,7 +1715,7 @@ fn node_candidates(n: &Node, env: &mut dyn Env, out: &mut Vec<String>, depth: us
     }
 }
 
-fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
+pub(super) fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
     match n {
         Node::Lit(v) => Ok(v.clone()),
         Node::Host(h) => env.host(*h).map(PyVal::Str),
@@ -1284,22 +1727,63 @@ fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
         )),
         Node::Add(a, b) => {
             let (a, b) = (eval_node(a, env)?, eval_node(b, env)?);
-            match (a, b) {
-                (PyVal::Str(mut x), PyVal::Str(y)) => {
-                    x.push_str(&y);
-                    Ok(PyVal::Str(x))
-                }
-                (PyVal::List(mut x), PyVal::List(y)) => {
-                    x.extend(y);
-                    Ok(PyVal::List(x))
-                }
-                (a, b) => Err(unsupported(format!(
-                    "{} + {} (a TypeError or arithmetic)",
-                    a.type_name(),
-                    b.type_name()
-                ))),
-            }
+            add(a, b)
         }
+        Node::Sub(a, b) => match (eval_node(a, env)?, eval_node(b, env)?) {
+            (PyVal::Int(x), PyVal::Int(y)) => x
+                .checked_sub(y)
+                .map(PyVal::Int)
+                .ok_or_else(|| unsupported("an integer too large")),
+            _ => Err(unsupported("subtraction of something other than integers")),
+        },
+        Node::Name(n) => env
+            .local(n)
+            .ok_or_else(|| unsupported(format!("the name `{n}`"))),
+        Node::Unsupported(w) => Err(unsupported(w.clone())),
+        Node::IsNone(a, not) => Ok(PyVal::Bool((eval_node(a, env)? == PyVal::None) != *not)),
+        Node::Reversed(a) => match eval_node(a, env)? {
+            PyVal::List(mut i) => {
+                i.reverse();
+                Ok(PyVal::List(i))
+            }
+            PyVal::Str(s) => Ok(PyVal::Str(s.chars().rev().collect())),
+            other => Err(unsupported(format!("a slice of {}", other.type_name()))),
+        },
+        Node::Formatted(parts) => {
+            let mut out = String::new();
+            for p in parts {
+                out.push_str(&to_text(&eval_node(p, env)?)?);
+            }
+            sized(PyVal::Str(out))
+        }
+        Node::Comp {
+            elt,
+            target,
+            iter,
+            conds,
+        } => {
+            let all = items(eval_node(iter, env)?)?;
+            let mut out = Vec::new();
+            let mut total = 0;
+            let mut inner = Frame::inner(env);
+            'items: for v in all {
+                inner.step()?;
+                inner.set(target, v)?;
+                for c in conds {
+                    if !eval_node(c, &mut inner)?.truthy()? {
+                        continue 'items;
+                    }
+                }
+                let v = eval_node(elt, &mut inner)?;
+                total += size(&v);
+                if total > MAX_TEXT {
+                    return Err(unsupported("a value too large"));
+                }
+                out.push(v);
+            }
+            Ok(PyVal::List(out))
+        }
+        Node::UserCall { name, args, kwargs } => user_call(name, args, kwargs, env),
         Node::Not(a) => Ok(PyVal::Bool(!eval_node(a, env)?.truthy()?)),
         Node::And(a, b) => {
             let l = eval_node(a, env)?;
@@ -1343,28 +1827,37 @@ fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
                 eval_node(orelse, env)
             }
         }
-        Node::Tuple(_) => Err(unsupported("a tuple outside `%`")),
+        Node::Tuple(items) => Ok(PyVal::Tuple(
+            items
+                .iter()
+                .map(|i| eval_node(i, env))
+                .collect::<Result<_, _>>()?,
+        )),
         Node::Format(fmt, args) => {
             let fmt = eval_node(fmt, env)?;
             let PyVal::Str(fmt) = fmt else {
                 return Err(unsupported(format!("`%` on {}", fmt.type_name())));
             };
-            let args: Vec<PyVal> = match &**args {
-                Node::Tuple(items) => items
-                    .iter()
-                    .map(|i| eval_node(i, env))
-                    .collect::<Result<_, _>>()?,
-                other => vec![eval_node(other, env)?],
+            let args: Vec<PyVal> = match eval_node(args, env)? {
+                PyVal::Tuple(items) => items,
+                other => vec![other],
             };
-            if args.iter().any(|a| matches!(a, PyVal::List(_) | PyVal::D)) {
+            if args
+                .iter()
+                .any(|a| matches!(a, PyVal::List(_) | PyVal::Tuple(_) | PyVal::D))
+            {
                 return Err(unsupported("`%` with a list or d"));
             }
-            Ok(PyVal::Str(percent_format(&fmt, &args)?))
+            sized(PyVal::Str(percent_format(&fmt, &args)?))
         }
         Node::Index(base, idx) => {
             let (base, idx) = (eval_node(base, env)?, eval_node(idx, env)?);
-            let PyVal::List(items) = base else {
-                return Err(unsupported(format!("a subscript of {}", base.type_name())));
+            let items = match base {
+                PyVal::List(i) | PyVal::Tuple(i) => i,
+                PyVal::Str(s) => s.chars().map(|c| PyVal::Str(c.to_string())).collect(),
+                other => {
+                    return Err(unsupported(format!("a subscript of {}", other.type_name())));
+                }
             };
             let i = match idx {
                 PyVal::Int(i) => i,
@@ -1402,6 +1895,10 @@ fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
                     let (a, b) = slice_range(items.len(), lo, hi);
                     Ok(PyVal::List(items[a..b].to_vec()))
                 }
+                PyVal::Tuple(items) => {
+                    let (a, b) = slice_range(items.len(), lo, hi);
+                    Ok(PyVal::Tuple(items[a..b].to_vec()))
+                }
                 PyVal::Str(s) => {
                     let chars: Vec<char> = s.chars().collect();
                     let (a, b) = slice_range(chars.len(), lo, hi);
@@ -1418,6 +1915,39 @@ fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
                 .collect::<Result<_, _>>()?;
             string_method(recv, *method, args)
         }
+        Node::Call {
+            func: Func::Class(f),
+            args,
+            kwargs,
+        } if env.class_fn(*f).is_err() => {
+            // Another definition than the known one: that one runs.
+            let Err(why) = env.class_fn(*f) else {
+                return Err(unsupported(format!("the name `{}`", f.name())));
+            };
+            if env.class_def(f.name()).is_err() {
+                return Err(why);
+            }
+            user_call(f.name(), args, kwargs, env)
+        }
+        Node::Call {
+            func: Func::PathJoin,
+            args,
+            kwargs,
+        } => {
+            let mut out: Option<String> = None;
+            for a in args {
+                let a = eval_node(a, env)?;
+                let a = want_str(&a, "an argument of os.path.join()")?;
+                out = Some(match out {
+                    None => a.to_string(),
+                    Some(o) => path_join(&o, a),
+                });
+            }
+            match out {
+                Some(o) if kwargs.is_empty() => Ok(PyVal::Str(o)),
+                _ => Err(unsupported("the arguments of os.path.join()")),
+            }
+        }
         Node::Call { func, args, kwargs } => {
             let mut vals = Vec::with_capacity(args.len());
             for a in args {
@@ -1431,6 +1961,24 @@ fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
             call(*func, bound, env)
         }
     }
+}
+
+fn user_call(
+    name: &str,
+    args: &[Node],
+    kwargs: &[(String, Node)],
+    env: &mut dyn Env,
+) -> Result<PyVal, Stop> {
+    let def = env.class_def(name)?;
+    let args = args
+        .iter()
+        .map(|a| eval_node(a, env))
+        .collect::<Result<_, _>>()?;
+    let kwargs = kwargs
+        .iter()
+        .map(|(k, a)| Ok((k.clone(), eval_node(a, env)?)))
+        .collect::<Result<_, Stop>>()?;
+    def.call(args, kwargs, env)
 }
 
 /// The index range python's `seq[lo:hi]` (step 1) takes from a sequence of `len` items: a
@@ -1548,13 +2096,13 @@ fn check_set(v: &PyVal) -> Result<Vec<PyVal>, Stop> {
     let mut out: Vec<PyVal> = Vec::new();
     let items: Vec<PyVal> = match v {
         PyVal::Str(s) => py_split_ws(s).into_iter().map(PyVal::Str).collect(),
-        PyVal::List(l) => l.clone(),
+        PyVal::List(l) | PyVal::Tuple(l) => l.clone(),
         other => {
             return Err(unsupported(format!("set() of {}", other.type_name())));
         }
     };
     for i in items {
-        if matches!(i, PyVal::List(_) | PyVal::D) {
+        if matches!(i, PyVal::List(_) | PyVal::Tuple(_) | PyVal::D) {
             return Err(unsupported("an unhashable set element"));
         }
         if !out.iter().any(|o| py_eq(o, &i).unwrap_or(false)) {
@@ -1573,7 +2121,7 @@ fn py_eq(a: &PyVal, b: &PyVal) -> Result<bool, Stop> {
         (PyVal::Bool(x), PyVal::Bool(y)) => x == y,
         (PyVal::Int(x), PyVal::Int(y)) => x == y,
         (PyVal::Bool(x), PyVal::Int(y)) | (PyVal::Int(y), PyVal::Bool(x)) => i128::from(*x) == *y,
-        (PyVal::List(x), PyVal::List(y)) => {
+        (PyVal::List(x), PyVal::List(y)) | (PyVal::Tuple(x), PyVal::Tuple(y)) => {
             if x.len() != y.len() {
                 return Ok(false);
             }
@@ -1609,7 +2157,7 @@ fn py_in(a: &PyVal, b: &PyVal) -> Result<bool, Stop> {
             PyVal::Str(needle) => Ok(hay.contains(needle.as_str())),
             other => Err(unsupported(format!("{} in str", other.type_name()))),
         },
-        PyVal::List(items) => {
+        PyVal::List(items) | PyVal::Tuple(items) => {
             for i in items {
                 if py_eq(a, i)? {
                     return Ok(true);
@@ -1636,7 +2184,33 @@ fn string_method(recv: PyVal, m: Method, args: Vec<PyVal>) -> Result<PyVal, Stop
         }
     };
     match m {
-        Method::Split => {
+        Method::Split | Method::Rsplit if args.len() == 2 => {
+            let sep = want_str(&args[0], "the separator")?;
+            let PyVal::Int(max) = args[1] else {
+                return Err(unsupported("split() with that limit"));
+            };
+            let Ok(max) = usize::try_from(max) else {
+                return Err(unsupported("split() with a negative limit"));
+            };
+            if sep.is_empty() {
+                return Err(unsupported("split() with that separator"));
+            }
+            let mut parts: Vec<&str> = if m == Method::Split {
+                s.splitn(max + 1, sep).collect()
+            } else {
+                s.rsplitn(max + 1, sep).collect()
+            };
+            if m == Method::Rsplit {
+                parts.reverse();
+            }
+            Ok(PyVal::List(
+                parts
+                    .into_iter()
+                    .map(|p| PyVal::Str(p.to_string()))
+                    .collect(),
+            ))
+        }
+        Method::Split | Method::Rsplit => {
             nargs(0..=1)?;
             match args.first() {
                 None | Some(PyVal::None) => Ok(PyVal::List(
@@ -1650,13 +2224,21 @@ fn string_method(recv: PyVal, m: Method, args: Vec<PyVal>) -> Result<PyVal, Stop
                 Some(_) => Err(unsupported("split() with that separator")),
             }
         }
-        Method::Strip => {
+        Method::Strip | Method::Lstrip | Method::Rstrip => {
             nargs(0..=1)?;
+            let trim = |f: &dyn Fn(char) -> bool| {
+                let t = match m {
+                    Method::Lstrip => s.trim_start_matches(f),
+                    Method::Rstrip => s.trim_end_matches(f),
+                    _ => s.trim_matches(f),
+                };
+                PyVal::Str(t.to_string())
+            };
             match args.first() {
-                None | Some(PyVal::None) => Ok(PyVal::Str(s.trim_matches(py_space).to_string())),
+                None | Some(PyVal::None) => Ok(trim(&py_space)),
                 Some(PyVal::Str(chars)) => {
                     let set: Vec<char> = chars.chars().collect();
-                    Ok(PyVal::Str(s.trim_matches(|c| set.contains(&c)).to_string()))
+                    Ok(trim(&|c| set.contains(&c)))
                 }
                 Some(_) => Err(unsupported("strip() with that argument")),
             }
@@ -1665,16 +2247,27 @@ fn string_method(recv: PyVal, m: Method, args: Vec<PyVal>) -> Result<PyVal, Stop
             nargs(2..=2)?;
             let old = want_str(&args[0], "the first argument of replace()")?;
             let new = want_str(&args[1], "the second argument of replace()")?;
-            Ok(PyVal::Str(s.replace(old, new)))
+            if s.matches(old).count().saturating_mul(new.len()) > MAX_TEXT {
+                return Err(unsupported("a value too large"));
+            }
+            sized(PyVal::Str(s.replace(old, new)))
         }
         Method::Startswith | Method::Endswith => {
             nargs(1..=1)?;
-            let x = want_str(&args[0], "the argument of startswith() / endswith()")?;
-            Ok(PyVal::Bool(if m == Method::Startswith {
-                s.starts_with(x)
-            } else {
-                s.ends_with(x)
-            }))
+            let any: &[PyVal] = match &args[0] {
+                PyVal::Tuple(t) => t,
+                one => std::slice::from_ref(one),
+            };
+            let mut found = false;
+            for x in any {
+                let x = want_str(x, "the argument of startswith() / endswith()")?;
+                found |= if m == Method::Startswith {
+                    s.starts_with(x)
+                } else {
+                    s.ends_with(x)
+                };
+            }
+            Ok(PyVal::Bool(found))
         }
         Method::Lower | Method::Upper => {
             nargs(0..=0)?;
@@ -1690,7 +2283,7 @@ fn string_method(recv: PyVal, m: Method, args: Vec<PyVal>) -> Result<PyVal, Stop
         Method::Join => {
             nargs(1..=1)?;
             let parts: Vec<String> = match &args[0] {
-                PyVal::List(items) => items
+                PyVal::List(items) | PyVal::Tuple(items) => items
                     .iter()
                     .map(|i| want_str(i, "a joined item").map(str::to_string))
                     .collect::<Result<_, _>>()?,
@@ -1699,7 +2292,89 @@ fn string_method(recv: PyVal, m: Method, args: Vec<PyVal>) -> Result<PyVal, Stop
                     return Err(unsupported(format!("join() of {}", other.type_name())));
                 }
             };
-            Ok(PyVal::Str(parts.join(&s)))
+            if parts.len().saturating_mul(s.len()) > MAX_TEXT {
+                return Err(unsupported("a value too large"));
+            }
+            sized(PyVal::Str(parts.join(&s)))
+        }
+        Method::Partition | Method::Rpartition => {
+            nargs(1..=1)?;
+            let sep = want_str(&args[0], "the separator")?;
+            if sep.is_empty() {
+                return Err(unsupported("partition() with that separator"));
+            }
+            let parts = match (m, s.split_once(sep), s.rsplit_once(sep)) {
+                (Method::Partition, Some((a, b)), _) | (Method::Rpartition, _, Some((a, b))) => {
+                    [a, sep, b]
+                }
+                (Method::Partition, ..) => [&s, "", ""],
+                _ => ["", "", &s],
+            };
+            Ok(PyVal::Tuple(
+                parts.iter().map(|p| PyVal::Str(p.to_string())).collect(),
+            ))
+        }
+        Method::Find => {
+            nargs(1..=1)?;
+            let x = want_str(&args[0], "the argument of find()")?;
+            Ok(PyVal::Int(
+                s.find(x).map_or(-1, |i| s[..i].chars().count() as i128),
+            ))
+        }
+        Method::Count => {
+            nargs(1..=1)?;
+            let x = want_str(&args[0], "the argument of count()")?;
+            if x.is_empty() {
+                return Err(unsupported("count() of an empty string"));
+            }
+            Ok(PyVal::Int(s.matches(x).count() as i128))
+        }
+        Method::Removeprefix | Method::Removesuffix => {
+            nargs(1..=1)?;
+            let x = want_str(&args[0], "the argument of removeprefix() / removesuffix()")?;
+            let t = if m == Method::Removeprefix {
+                s.strip_prefix(x)
+            } else {
+                s.strip_suffix(x)
+            };
+            Ok(PyVal::Str(t.unwrap_or(&s).to_string()))
+        }
+        Method::Isdigit => {
+            nargs(0..=0)?;
+            if !s.is_ascii() {
+                return Err(unsupported("isdigit() of non-ASCII text"));
+            }
+            Ok(PyVal::Bool(
+                !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()),
+            ))
+        }
+        Method::Format => {
+            // `{}` and `{{`, `}}` only.
+            let mut out = String::new();
+            let mut next = args.iter();
+            let mut it = s.chars();
+            while let Some(c) = it.next() {
+                match c {
+                    '{' => match it.next() {
+                        Some('{') => out.push('{'),
+                        Some('}') => {
+                            let v = next
+                                .next()
+                                .ok_or_else(|| unsupported("not enough arguments for format()"))?;
+                            out.push_str(&to_text(v)?);
+                        }
+                        _ => return Err(unsupported("a format() field other than `{}`")),
+                    },
+                    '}' => {
+                        if it.next() != Some('}') {
+                            return Err(unsupported("a single `}` in format()"));
+                        }
+                        out.push('}');
+                    }
+                    c => out.push(c),
+                }
+            }
+            sized(PyVal::Str(out))
         }
     }
 }
@@ -1980,9 +2655,50 @@ fn call(func: Func, a: Vec<PyVal>, env: &mut dyn Env) -> Result<PyVal, Stop> {
         }
         Func::Len => match &a[0] {
             PyVal::Str(s) => Ok(PyVal::Int(s.chars().count() as i128)),
-            PyVal::List(l) => Ok(PyVal::Int(l.len() as i128)),
+            PyVal::List(l) | PyVal::Tuple(l) => Ok(PyVal::Int(l.len() as i128)),
             other => Err(unsupported(format!("len() of {}", other.type_name()))),
         },
+        Func::Str => to_text(&a[0]).map(PyVal::Str),
+        Func::Any | Func::All => {
+            for v in items(a[0].clone())? {
+                if v.truthy()? == (func == Func::Any) {
+                    return Ok(PyVal::Bool(func == Func::Any));
+                }
+            }
+            Ok(PyVal::Bool(func == Func::All))
+        }
+        Func::List => items(a[0].clone()).map(PyVal::List),
+        Func::Sorted => {
+            let mut v = items(a[0].clone())?
+                .iter()
+                .map(|i| want_str(i, "an item sorted").map(str::to_string))
+                .collect::<Result<Vec<_>, _>>()?;
+            v.sort();
+            Ok(PyVal::List(v.into_iter().map(PyVal::Str).collect()))
+        }
+        Func::InheritsClass => {
+            let klass = want_str(&a[0], "the class")?;
+            // A path or a class file's name is compared otherwise (`bb.data.inherits_class`).
+            if klass.is_empty() || klass.contains(['/', '.', '$']) {
+                return Err(unsupported("bb.data.inherits_class of that name"));
+            }
+            inherits(env, klass).map(PyVal::Bool)
+        }
+        Func::PathJoin => Err(unsupported("the arguments of os.path.join()")),
+        Func::PathIsabs => Ok(PyVal::Bool(want_str(&a[0], "a path")?.starts_with('/'))),
+        Func::PathBasename => {
+            let p = want_str(&a[0], "a path")?;
+            Ok(PyVal::Str(p.rsplit('/').next().unwrap_or(p).to_string()))
+        }
+        Func::PathDirname => {
+            let p = want_str(&a[0], "a path")?;
+            let head = p.rfind('/').map_or("", |i| &p[..=i]);
+            let cut = head.trim_end_matches('/');
+            // `posixpath.dirname`: the slashes stay when there is nothing else.
+            Ok(PyVal::Str(if cut.is_empty() { head } else { cut }.into()))
+        }
+        Func::PathNormpath => Ok(PyVal::Str(path_normpath(want_str(&a[0], "a path")?))),
+        Func::ReSub => re_sub(&a),
     }
 }
 
@@ -2006,6 +2722,86 @@ fn path_join(a: &str, b: &str) -> String {
     } else {
         format!("{a}/{b}")
     }
+}
+
+/// `posixpath.normpath`.
+fn path_normpath(path: &str) -> String {
+    if path.is_empty() {
+        return ".".into();
+    }
+    // Two leading slashes stay two, three or more are one.
+    let slashes = if path.starts_with("//") && !path.starts_with("///") {
+        "//"
+    } else if path.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let mut out: Vec<&str> = Vec::new();
+    for c in path.split('/').filter(|c| !c.is_empty() && *c != ".") {
+        if c != ".." || (slashes.is_empty() && out.is_empty()) || out.last() == Some(&"..") {
+            out.push(c);
+        } else {
+            out.pop();
+        }
+    }
+    let p = format!("{slashes}{}", out.join("/"));
+    if p.is_empty() { ".".into() } else { p }
+}
+
+/// `re.sub(pattern, repl, string)` where python's `re` and Rust's `regex` agree: printable ASCII
+/// text, a replacement without backslashes, and a pattern of literals, classes, groups,
+/// alternatives and repetitions that cannot match the empty string.
+fn re_sub(a: &[PyVal]) -> Result<PyVal, Stop> {
+    let no = || unsupported("re.sub() outside the subset");
+    let (p, repl, s) = (
+        want_str(&a[0], "the pattern")?,
+        want_str(&a[1], "the replacement")?,
+        want_str(&a[2], "the string")?,
+    );
+    let plain = |t: &str| t.chars().all(|c| (' '..='~').contains(&c) || c == '\t');
+    if !plain(p) || !plain(s) || repl.contains('\\') {
+        return Err(no());
+    }
+    let mut c = p.chars().peekable();
+    let mut class = false;
+    while let Some(x) = c.next() {
+        match x {
+            '\\' => match c.next() {
+                Some('d' | 'D' | 'w' | 'W' | 's' | 'S') => {}
+                Some(e) if e.is_ascii_punctuation() => {}
+                _ => return Err(no()),
+            },
+            ']' if class => class = false,
+            // Rust nests classes and has operators in them.
+            '[' | '&' | '~' | '|' if class => return Err(no()),
+            '-' if class && c.peek() == Some(&'-') => return Err(no()),
+            '[' => {
+                class = true;
+                if c.peek() == Some(&'^') {
+                    c.next();
+                }
+                if c.peek() == Some(&']') {
+                    return Err(no());
+                }
+            }
+            // `(?...)`, and `x*+`, which python has since 3.11.
+            '(' if c.peek() == Some(&'?') => return Err(no()),
+            '*' | '+' | '?' | '}' if !class && c.peek() == Some(&'+') => return Err(no()),
+            '{' | '^' | '$' if !class => return Err(no()),
+            _ => {}
+        }
+    }
+    let re = regex::Regex::new(p).map_err(|_| no())?;
+    if re.is_match("") {
+        return Err(no());
+    }
+    if re.find_iter(s).count().saturating_mul(repl.len()) > MAX_TEXT {
+        return Err(unsupported("a value too large"));
+    }
+    sized(PyVal::Str(
+        re.replace_all(s, regex::NoExpand(repl)).into_owned(),
+    ))
 }
 
 /// The architecture argument of `map_kernel_arch` / `map_uboot_arch`: a string without a
@@ -3015,9 +3811,7 @@ mod tests {
     fn rejects_everything_else() {
         let v = &[("X", "a b c")];
         for code in [
-            "f'x'",
             "b'x'",
-            "r'x'",
             "u'x'",
             "'''x'''",
             "'a' 'b'",
@@ -3052,19 +3846,13 @@ mod tests {
             "'%s' % ['a']",
             "'%d' % '1'",
             "'x%' % ()",
-            "('a', 'b') + ('c',)",
             "'a' * 2",
-            "1 - 1",
             "-d.getVar('X')",
-            "[x for x in 'ab']",
             "(lambda: 1)()",
             "'a' < 'b'",
             "'a' == 'a' == 'a'",
             "'a' is 'a'",
-            "('a', 'b')",
-            "()",
             "{'a': 1}",
-            "'abc'[0]",
             "'abc'[::2]",
             "'abc'[0:2:1]",
             "'abc'[:]['x']",
@@ -3072,11 +3860,7 @@ mod tests {
             "'abc'[]",
             "'abc'['a':]",
             "d.getVar('X')[0:1.5]",
-            "d.getVar('X').split(',', 1)",
-            "d.getVar('X').rsplit()",
-            "d.getVar('X').format()",
             "d.getVar('X').replace('a', 'b', 1)",
-            "'a'.startswith(('a', 'b'))",
             "x if y",
             "'a' if True",
             "'a' if 'b' if 1 else 'c' else 'd'",
