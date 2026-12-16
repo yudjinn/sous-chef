@@ -415,8 +415,29 @@ impl Supply {
 
     /// The recipes that provide a package or runtime name, as `getRuntimeProviders` finds them:
     /// `PACKAGES` and `RPROVIDES` first, else `PACKAGES_DYNAMIC`.
+    ///
+    /// For a name of the target, none of the tools' and the SDK's recipes: their names have a
+    /// prefix or a suffix, which a list that depends on python misses.
     pub fn runtime_providers(&self, name: &str) -> By {
-        self.by(&self.run, name)
+        let keep = |by: Vec<String>| -> Vec<String> {
+            by.into_iter()
+                .filter(|pn| for_the_target(pn) || !for_the_target(name))
+                .collect()
+        };
+        match self.by(&self.run, name) {
+            By::Name(p) if !keep(p.clone()).is_empty() => By::Name(keep(p)),
+            By::Pattern(p) if !keep(p.clone()).is_empty() => By::Pattern(keep(p)),
+            By::Nothing => By::Nothing,
+            // What names it for certain is not of the target: another may still be it.
+            _ => {
+                let perhaps = keep(self.perhaps(&self.run, name));
+                if perhaps.is_empty() {
+                    By::Nothing
+                } else {
+                    By::Perhaps(perhaps)
+                }
+            }
+        }
     }
 
     /// The recipes that provide a word of `DEPENDS`.
@@ -425,39 +446,41 @@ impl Supply {
     }
 
     fn by(&self, names: &Names, name: &str) -> By {
-        let pns = |at: Vec<usize>| -> Vec<String> {
-            let mut out: Vec<String> = at
-                .into_iter()
-                .filter_map(|i| self.recipes.get(i))
-                .filter(|r| r.skip.is_none() && r.license_flags.is_none())
-                .map(|r| r.pn.clone())
-                .collect();
-            out.sort();
-            out.dedup();
-            out
-        };
-        let matching = |list: &[(Regex, usize)]| -> Vec<usize> {
-            list.iter()
-                .filter(|(r, _)| r.is_match(name))
-                .map(|(_, at)| *at)
-                .collect()
-        };
+        let pns = |at| self.pns(at);
         let exact = pns(names.exact.get(name).cloned().unwrap_or_default());
         if !exact.is_empty() {
             return By::Name(exact);
         }
-        let dynamic = pns(matching(&names.patterns));
+        let dynamic = pns(matching(&names.patterns, name));
         if !dynamic.is_empty() {
             return By::Pattern(dynamic);
         }
-        let mut maybe = names.maybe.get(name).cloned().unwrap_or_default();
-        maybe.extend(matching(&names.unsure));
-        let maybe = pns(maybe);
+        let maybe = self.perhaps(names, name);
         if maybe.is_empty() {
             By::Nothing
         } else {
             By::Perhaps(maybe)
         }
+    }
+
+    /// The recipes that may provide `name` by python.
+    fn perhaps(&self, names: &Names, name: &str) -> Vec<String> {
+        let mut at = names.maybe.get(name).cloned().unwrap_or_default();
+        at.extend(matching(&names.unsure, name));
+        self.pns(at)
+    }
+
+    /// The names of the recipes BitBake does not skip, sorted.
+    fn pns(&self, at: Vec<usize>) -> Vec<String> {
+        let mut out: Vec<String> = at
+            .into_iter()
+            .filter_map(|i| self.recipes.get(i))
+            .filter(|r| r.skip.is_none() && r.license_flags.is_none())
+            .map(|r| r.pn.clone())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
     }
 
     /// The recipes a build of `start` needs built, itself included: through `DEPENDS`, with the
@@ -764,6 +787,25 @@ fn needs_of(ds: &DataStore, packages: &[&str], options: bool, build: bool) -> Ve
     out
 }
 
+/// The recipes whose pattern matches `name`.
+fn matching(list: &[(Regex, usize)], name: &str) -> Vec<usize> {
+    list.iter()
+        .filter(|(r, _)| r.is_match(name))
+        .map(|(_, at)| *at)
+        .collect()
+}
+
+/// Whether a recipe, package or dependency is for the target, not a tool or the toolchain.
+pub fn for_the_target(name: &str) -> bool {
+    !(name.starts_with("virtual/")
+        || name.starts_with("nativesdk-")
+        || name.ends_with("-native")
+        // A package of such a recipe: `m4-native-dev`.
+        || name.contains("-native-")
+        || name.contains("-cross")
+        || name.starts_with("cross-"))
+}
+
 /// What a class extension makes of a name: `libssp` in nativesdk-gcc-runtime is
 /// `nativesdk-libssp`.
 fn renamed(ext: &ClassExtend, word: &str) -> Option<String> {
@@ -829,6 +871,13 @@ fn of(ds: &DataStore) -> Gives {
         .collect::<BTreeSet<_>>();
     for p in packages {
         run.read(ds, &format!("RPROVIDES:{p}"), words::dep_words);
+    }
+    // Python that writes `RPROVIDES:<package>` for a package it works out, as mesa.inc does:
+    // the value may not be there at all, and the names are among the function's strings.
+    for a in &ds.replay().anonymous {
+        if a.returns_early.is_none() {
+            run.maybe.extend(a.provided_words.iter().cloned());
+        }
     }
     let mut dynamic = List::default();
     dynamic.read(ds, "PACKAGES_DYNAMIC", plain);

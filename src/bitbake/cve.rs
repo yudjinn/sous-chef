@@ -272,6 +272,13 @@ fn json_text(v: &serde_json::Value) -> String {
 /// `cve_write_data_json` and `vex.bbclass` `cve_write_data_json` write it (one package per
 /// recipe file, several in a summary). `None` when no package has that name.
 pub fn read_check_json(text: &str, pn: &str) -> Result<Option<CheckPackage>> {
+    Ok(read_check_packages(text)?
+        .into_iter()
+        .find(|p| p.name == pn))
+}
+
+/// Every package of such a report, in its order.
+pub fn read_check_packages(text: &str) -> Result<Vec<CheckPackage>> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|e| Error::Invalid {
         msg: format!("not a CVE check JSON report: {e}"),
     })?;
@@ -280,10 +287,11 @@ pub fn read_check_json(text: &str, pn: &str) -> Result<Option<CheckPackage>> {
             msg: "not a CVE check JSON report: no \"package\" list".into(),
         });
     };
+    let mut out = Vec::new();
     for p in packages {
-        if p.get("name").and_then(|n| n.as_str()) != Some(pn) {
+        let Some(name) = p.get("name").and_then(|n| n.as_str()) else {
             continue;
-        }
+        };
         let issues = p
             .get("issue")
             .and_then(|i| i.as_array())
@@ -301,13 +309,13 @@ pub fn read_check_json(text: &str, pn: &str) -> Result<Option<CheckPackage>> {
                     .collect()
             })
             .unwrap_or_default();
-        return Ok(Some(CheckPackage {
-            name: pn.to_string(),
+        out.push(CheckPackage {
+            name: name.to_string(),
             version: p.get("version").map(json_text).unwrap_or_default(),
             issues,
-        }));
+        });
     }
-    Ok(None)
+    Ok(out)
 }
 
 #[cfg(test)]

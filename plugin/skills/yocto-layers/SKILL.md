@@ -29,7 +29,7 @@ and override chain, and it sees layers that `.gitignore` hides from Grep and Glo
 | What changed upstream between two revisions, effect on your bbappends | `diff` |
 | Why a task re-ran | `sigs` |
 | Which package ships a file (needs a build) | `pkgdata` |
-| What is in an image, why; `preview` of a build, or of a layer `update` | `image` |
+| An image: packages, why, licences, CVEs; `preview`; a layer `update` | `image` |
 | What an edit or a branch changes in final values | `impact` |
 | Which kernel config fragments apply, what sets a `CONFIG_` option, why it is not in `.config` | `kconfig` |
 | Device trees built, what sets a node | `devicetree` |

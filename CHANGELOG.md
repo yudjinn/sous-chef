@@ -39,6 +39,9 @@ change tool arguments, output formats and configuration keys.
 - `image --update LAYER=REV`: what moving a layer to another git revision does to an image, without a
   checkout: packages, versions, newly patched CVEs, licences, `PACKAGECONFIG`, and what would stop the
   build (names nothing provides, bbappends that match nothing, `LAYERSERIES_COMPAT`).
+- `image --show licenses`: the licences of what an image ships, and what `INCOMPATIBLE_LICENSE` would
+  refuse. `image --show cves`: patched, ignored and open CVEs by recipe, with the CVE report of a build
+  if there is one; `image IMAGE CVE-2026-1234` asks about one. Neither needs a built image.
 - docs/commands.md: every command with examples.
 - `layers` names the layers on disk that are not enabled.
 

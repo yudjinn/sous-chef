@@ -23,6 +23,8 @@ left-out lines, and some columns and notes are dropped.
 | know what is in a device tree, and who set it | [`devicetree`](#devicetree) |
 | see what an image will hold before I build it | [`image --show preview`](#image) |
 | see what updating a layer does to my image | [`image --update LAYER=REV`](#image) |
+| see which licences my image ships | [`image --show licenses`](#image) |
+| know whether my image is affected by a CVE | [`image IMAGE CVE-ID`](#image) |
 | look into a finished build | [`image`](#image), [`pkgdata`](#pkgdata) |
 | know why a build failed, or ran again | [`log`](#log), [`sigs`](#sigs), [`slice`](#slice) |
 | see what sous-chef found, or run it as a server | [`status`](#status), [`index`](#index), [`serve`](#serve), [`hook`](#hook) |
@@ -459,6 +461,31 @@ core-image-minimal: 41 packages -> 41; 5 of its recipes change, and ...
 
 $ sous-chef image core-image-minimal --update meta=HEAD~20..HEAD
 ```
+
+`--show licenses` and `--show cves` review what the image ships, also before it is built. A pattern
+narrows the licences, and a CVE id asks about that one.
+
+```console
+$ sous-chef image core-image-minimal --show licenses
+license            packages  recipes
+GPL-2.0-only       15        base-files, base-passwd, busybox, glibc, ...
+LGPL-2.1-or-later  8         acl, attr, eudev, glibc, kmod, util-linux
+...
+
+$ sous-chef image core-image-minimal 'GPL-3*' --show licenses
+package  recipe  license       loc
+nano     nano    GPL-3.0-only  meta-oe:recipes-support/nano/nano_9.0.bb
+tar      tar     GPL-3.0-only  meta:recipes-extended/tar/tar_1.35.bb
+...
+
+$ sous-chef image core-image-minimal --show cves
+$ sous-chef image core-image-minimal CVE-2026-78408
+recipe      version  state    detail                          loc
+util-linux  2.41.6   Patched  patched: CVE-2026-78408.patch   meta:recipes-core/util-linux/util-linux_2.41.6.bb
+```
+
+The metadata only names CVEs somebody has dealt with. Which ones are open comes from the CVE report of a
+build (`sbom-cve-check`, or `cve-check` in older releases); without one, `open` is `?`.
 
 Libraries and sizes come from the last build of each recipe. `perhaps` is a library that a recipe not
 built yet may link to.

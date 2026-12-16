@@ -10,12 +10,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use super::preview::{self, Place, Planner, list};
+use super::recipes::{self, PATCHED};
 use super::{Args, LIMIT, because};
-use crate::bitbake::cve::{self, CveRules};
+use crate::bitbake::cve::CveRules;
 use crate::diff::validate_revision;
 use crate::error::{Error, Result};
 use crate::eval::{self, DataStore, Target, supply};
@@ -41,9 +40,6 @@ struct Move<'a> {
     old: Option<String>,
     new: String,
 }
-
-/// How [`Facts::cves`] says that a patch of the recipe fixes a CVE.
-const PATCHED: &str = "patched";
 
 /// What is compared of a recipe.
 #[derive(Debug, Clone, Default)]
@@ -234,8 +230,12 @@ pub(super) fn run(
     }
     // A recipe that is skipped on one side is in the closure of the other only.
     let all: BTreeSet<String> = ca.union(&cb).cloned().collect();
-    let (fa, _) = facts(&before, &all)?;
-    let (fb, failed) = facts(&after, &all)?;
+    let facts = |s: &Side<'_>| {
+        let rules = CveRules::for_release(s.ws.release.release);
+        recipes::each(s.ws, s.index, &all, |ds, file| of(s.ws, ds, file, rules))
+    };
+    let (fa, _) = facts(&before)?;
+    let (fb, failed) = facts(&after)?;
 
     let mut rows: Vec<Row> = Vec::new();
     packages(&a, &b, &mut rows);
@@ -609,94 +609,17 @@ fn closure(
     p: &Planner<'_>,
     start: &BTreeSet<String>,
 ) -> (BTreeSet<String>, BTreeMap<String, String>) {
-    p.supply.build_closure(start.iter().cloned(), |name, by| {
-        p.config
-            .value(&format!("PREFERRED_PROVIDER_{name}"))
-            .map(|v| v.text.trim().to_string())
-            .filter(|v| by.contains(v))
-            .or_else(|| by.iter().find(|p| *p == name).or(by.first()).cloned())
-    })
-}
-
-/// The facts of each recipe, worked out on several threads,
-/// and the recipes that are there but cannot be evaluated.
-fn facts(s: &Side<'_>, names: &BTreeSet<String>) -> Result<(BTreeMap<String, Facts>, Vec<String>)> {
-    let names: Vec<&String> = names.iter().collect();
-    let rules = CveRules::for_release(s.ws.release.release);
-    let next = AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .clamp(1, 16)
-        .min(names.len().max(1));
-    let (ws, path) = (s.ws, s.index.path());
-    type Found = Vec<(String, Option<Facts>)>;
-    let parts: Vec<Result<Found>> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let index = Index::open_read_only(path, Duration::from_secs(5))?;
-                    let mut out = Vec::new();
-                    while let Some(pn) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let Ok((row, _, v)) =
-                            recipe::resolve_selected_variant(&index, ws, pn, None)
-                        else {
-                            continue;
-                        };
-                        let target = Target {
-                            recipe: Some(recipe::eval_label(&row, v.as_ref())),
-                            ..Target::default()
-                        };
-                        let found = eval::evaluate(&index, ws, &target)
-                            .ok()
-                            .map(|ds| of(ws, &ds, recipe::file_label(&row.file), rules));
-                        out.push((pn.to_string(), found));
-                    }
-                    Ok(out)
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .map(|w| {
-                w.join().unwrap_or_else(|_| {
-                    Err(Error::Invalid {
-                        msg: "evaluating the recipes failed".into(),
-                    })
-                })
-            })
-            .collect()
-    });
-    let (mut out, mut failed) = (BTreeMap::new(), Vec::new());
-    for p in parts {
-        for (pn, f) in p? {
-            match f {
-                Some(f) => {
-                    out.insert(pn, f);
-                }
-                None => failed.push(pn),
-            }
-        }
-    }
-    failed.sort();
-    Ok((out, failed))
+    p.supply
+        .build_closure(start.iter().cloned(), |name, by| p.provider(name, by))
 }
 
 fn of(ws: &Workspace, ds: &DataStore, file: String, rules: CveRules) -> Facts {
     let text = |name: &str| ds.value(name).map(|v| v.text.trim().to_string());
     let one = |name: &str| text(name).unwrap_or_default();
-    let mut cves: BTreeMap<String, String> = BTreeMap::new();
-    if rules.status {
-        for id in ds.flag_names("CVE_STATUS") {
-            if let Some(v) = ds.flag("CVE_STATUS", &id).filter(|_| cve::is_cve_id(&id)) {
-                let how = if v.unevaluated_python {
-                    "depends on python, not evaluated".into()
-                } else {
-                    cve::decode_status(&v.text, rules).detail
-                };
-                cves.insert(id, how);
-            }
-        }
-    }
+    let cves = recipes::cves(ws, ds, rules)
+        .into_iter()
+        .map(|(id, c)| (id, c.how))
+        .collect();
     let mut files: BTreeSet<(String, PathBuf)> = ds
         .files()
         .iter()
@@ -715,23 +638,6 @@ fn of(ws: &Workspace, ds: &DataStore, file: String, rules: CveRules) -> Facts {
             .and_then(|p| ws.loc_for(p, LineSpan::line(1)))
         {
             files.insert((l.layer, l.path));
-        }
-        if !f.patch {
-            continue;
-        }
-        let mut ids: Vec<String> = cve::cve_from_filename(&f.path, rules).into_iter().collect();
-        if let Some(text) = f
-            .found
-            .and_then(|p| ws.confine(&p).ok())
-            .and_then(|p| fs::read(p).ok())
-        {
-            ids.extend(cve::cves_from_patch_text(
-                &String::from_utf8_lossy(&text),
-                rules,
-            ));
-        }
-        for id in ids {
-            cves.insert(id, PATCHED.into());
         }
     }
     let mut revision: Vec<String> = ds

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use sous_chef::config::Config;
-use sous_chef::eval::supply::{Found, Supply};
+use sous_chef::eval::supply::{By, Found, Supply};
 use sous_chef::index::Index;
 use sous_chef::workspace::Workspace;
 
@@ -44,7 +44,7 @@ fn every_dependency_is_found_where_bitbake_finds_it() {
 
     let real: BTreeMap<String, BTreeMap<String, bool>> =
         serde_json::from_slice(&std::fs::read(json).unwrap()).unwrap();
-    let mut wrong = Vec::new();
+    let (mut wrong, mut lost) = (Vec::new(), Vec::new());
     for (kind, names) in &real {
         let (mut yes, mut no, mut unsure) = (0, Vec::new(), Vec::new());
         for (n, theirs) in names {
@@ -62,6 +62,13 @@ fn every_dependency_is_found_where_bitbake_finds_it() {
         }
         eprintln!("{kind}: {yes} found, not in the cache: {no:#?}, unsure: {unsure:#?}");
     }
+    // What the preview of an image asks.
+    for (n, _) in real["run"].iter().filter(|(_, theirs)| **theirs) {
+        if supply.runtime_providers(n) == By::Nothing {
+            lost.push(n);
+        }
+    }
+    assert!(lost.is_empty(), "{} without a recipe: {lost:?}", lost.len());
     assert!(
         wrong.is_empty(),
         "{} reported missing: {wrong:#?}",

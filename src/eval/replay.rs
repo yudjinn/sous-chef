@@ -278,6 +278,10 @@ pub struct AnonPython {
     /// `python_vars` by `eval::anon`.
     #[serde(skip)]
     pub(crate) computed_writes: Vec<Option<String>>,
+    /// When it writes `RPROVIDES`, of any package: the names its strings can give
+    /// ([`provided_words`]), for [`crate::eval::supply`].
+    #[serde(skip)]
+    pub(crate) provided_words: Vec<String>,
     /// Its text is a verified one whose writes the replay reproduces ([`anonmodel`]), with
     /// the indices of the [`AnonPython::entries`] the model covers.
     #[serde(skip)]
@@ -1854,6 +1858,66 @@ fn license_skip(ds: &DataStore, check_unsure: bool) -> Vec<String> {
     )]
 }
 
+/// The licences of `package` of the recipe `ds` that `do_rootfs` of the image `image` refuses
+/// (`license_image.bbclass`, `write_license_files`): `INCOMPATIBLE_LICENSE` and its exceptions
+/// are the image's. The error says why it cannot be told.
+pub fn refused_licenses(
+    image: &DataStore,
+    ds: &DataStore,
+    package: &str,
+) -> Result<Vec<String>, String> {
+    let words = |name: &str| -> Result<Vec<String>, String> {
+        match static_value(image, name) {
+            Some(v) => Ok(pwords::words(&v.unwrap_or_default())
+                .into_iter()
+                .map(str::to_string)
+                .collect()),
+            None => Err(format!("{name}: {}", unknown_why(image, name))),
+        }
+    };
+    let bad = license::expand_wildcards(&words("INCOMPATIBLE_LICENSE")?)?;
+    if bad.is_empty() {
+        return Ok(Vec::new());
+    }
+    let exceptions = words("INCOMPATIBLE_LICENSE_EXCEPTIONS")?;
+    let left: Vec<String> = bad
+        .into_iter()
+        .filter(|l| !exceptions.contains(&format!("{package}:{l}")))
+        .collect();
+    match package_license(ds, Some(package), &left) {
+        PkgLicense::Kept => Ok(Vec::new()),
+        PkgLicense::Skipped(l) => Ok(l),
+        PkgLicense::Unknown(why) => Err(why),
+    }
+}
+
+/// The words in the strings of `body` that can be a package name, and each with the suffixes
+/// (`"-dev"`) among them.
+fn provided_words(body: &str) -> Vec<String> {
+    let name = |w: &&str| {
+        w.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c))
+            && w.len() > 1
+    };
+    let (mut words, mut suffixes) = (BTreeSet::new(), BTreeSet::new());
+    let code = body.lines().filter(|l| !l.trim_start().starts_with('#'));
+    for quoted in code.flat_map(|l| l.split(['\'', '"']).skip(1).step_by(2)) {
+        for w in quoted.split_whitespace().filter(name) {
+            if w.starts_with('-') {
+                suffixes.insert(w);
+            } else {
+                words.insert(w);
+            }
+        }
+    }
+    let with_suffix = words
+        .iter()
+        .flat_map(|w| suffixes.iter().map(move |s| format!("{w}{s}")));
+    let mut out: Vec<String> = with_suffix.collect();
+    out.extend(words.iter().map(|w| w.to_string()));
+    out
+}
+
 /// `incompatible_license(d, dont_want, package)`: the incompatible licenses of
 /// `LICENSE:<package>` (or `LICENSE` when that is empty or `package` is `None`).
 fn package_license(ds: &DataStore, package: Option<&str>, dont_want: &[String]) -> PkgLicense {
@@ -3086,6 +3150,15 @@ impl<'a> Replay<'a> {
             notes.nativesdk_anon_verified = verified;
         }
         notes.python_vars.extend(bases);
+        let computed_writes = body
+            .as_deref()
+            .map(computed_value_writes)
+            .unwrap_or_else(|| vec![None]);
+        let provided = body
+            .as_deref()
+            .filter(|_| sets.iter().any(|s| s.starts_with("RPROVIDES")))
+            .map(provided_words)
+            .unwrap_or_default();
         notes.anonymous.push(AnonPython {
             loc: st.loc.clone(),
             via: via.to_vec(),
@@ -3095,10 +3168,8 @@ impl<'a> Replay<'a> {
             returns_early: None,
             entries,
             early_returns: conds.early_returns,
-            computed_writes: body
-                .as_deref()
-                .map(computed_value_writes)
-                .unwrap_or_else(|| vec![None]),
+            provided_words: provided,
+            computed_writes,
             model: model.map(|m| (m, cover)),
             model_applied: None,
         });

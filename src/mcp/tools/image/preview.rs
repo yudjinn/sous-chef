@@ -18,7 +18,7 @@ use super::{Args, LIMIT, Reason, because, certain, dep_names, manifest, origin, 
 use crate::bitbake::logs;
 use crate::bitbake::pkgdata::{self, Package, PkgData};
 use crate::error::{Error, Result};
-use crate::eval::supply::{self, By, Supply};
+use crate::eval::supply::{self, By, Supply, for_the_target};
 use crate::eval::{self, DataStore, Target};
 use crate::handles::HandleKind;
 use crate::index::Index;
@@ -39,7 +39,7 @@ const NOT_COMPLEMENTED: &str =
 #[derive(Debug, Clone)]
 pub(super) struct Planned {
     /// Its name in the recipe, and the recipe.
-    package: String,
+    pub package: String,
     pub pn: String,
     /// `None`: not built, so nothing recorded.
     data: Option<Package>,
@@ -210,6 +210,15 @@ pub(super) fn plan<'a>(
 }
 
 impl Planner<'_> {
+    /// The recipe that builds a word of `DEPENDS`, of the recipes that provide it.
+    pub fn provider(&self, name: &str, by: &[String]) -> Option<String> {
+        self.config
+            .value(&format!("PREFERRED_PROVIDER_{name}"))
+            .map(|v| v.text.trim().to_string())
+            .filter(|v| by.contains(v))
+            .or_else(|| by.iter().find(|p| *p == name).or(by.first()).cloned())
+    }
+
     fn store(&mut self, pn: &str) -> Option<&DataStore> {
         if !self.stores.contains_key(pn) {
             let ds = recipe::resolve_selected_variant(self.place.index, self.place.ws, pn, None)
@@ -281,15 +290,12 @@ impl Planner<'_> {
 
     fn look_up(&mut self, name: &str) -> Is {
         let by = self.supply.runtime_providers(name);
-        // Not the tools' and the SDK's: their names are prefixed, which an uncertain list misses.
-        let others = |pn: &String| for_the_target(pn) || !for_the_target(name);
-        let (mut pns, exact, sure) = match &by {
+        let (pns, exact, sure) = match &by {
             By::Name(p) => (p.clone(), true, true),
             By::Pattern(p) => (p.clone(), false, true),
             By::Perhaps(p) => (p.clone(), false, false),
             By::Nothing => (Vec::new(), false, false),
         };
-        pns.retain(others);
         // The package of that name before those that only provide it, and nothing of a recipe
         // that is gone.
         let mut recorded: Vec<Package> = self
@@ -1047,14 +1053,6 @@ fn beside(package: &str) -> bool {
     ["-dev", "-staticdev", "-dbg", "-src", "-doc", "-ptest"]
         .iter()
         .any(|end| package.ends_with(end))
-}
-
-/// A word of `DEPENDS` that is a recipe for the target, not a tool or the toolchain.
-pub(super) fn for_the_target(name: &str) -> bool {
-    !(name.starts_with("virtual/")
-        || name.starts_with("nativesdk-")
-        || name.ends_with("-native")
-        || name.contains("-cross"))
 }
 
 pub(super) fn list(all: &[String]) -> String {

@@ -341,7 +341,7 @@ pub fn resolve_selected_variant_in(
 
 /// The evaluation target of a recipe file, or of its class-extended variant
 /// (`virtual:<word>:<layer>:<path>`, see `eval::variant`).
-pub use views::{SourceFile, addtask_locs, source_files, task_names};
+pub use views::{SourceFile, addtask_locs, cve_reports, cve_rules, source_files, task_names};
 
 pub fn eval_label(recipe: &RecipeRow, variant: Option<&ClassExtend>) -> String {
     match variant {
@@ -2048,7 +2048,7 @@ mod views {
     /// The CVE rules of the workspace's release (the release table), and a note when the
     /// `lib/oe/cve_check.py` of the first layer (in `BBLAYERS` order) that has one, read
     /// through `Workspace::confine`, implements other rules.
-    fn cve_rules(ws: &Workspace) -> (crate::bitbake::cve::CveRules, Option<String>) {
+    pub fn cve_rules(ws: &Workspace) -> (crate::bitbake::cve::CveRules, Option<String>) {
         use crate::bitbake::cve::CveRules;
         let release = ws.release.release;
         let rules = CveRules::for_release(release);
@@ -2122,7 +2122,7 @@ mod views {
     /// "${DEPLOY_DIR}/cve"`), the same under every `<build>/tmp*/deploy`, the summary
     /// `${LOG_DIR}/cve/cve-summary.json`, and `sbom-cve-check-recipe`'s
     /// `${DEPLOY_DIR_IMAGE}/${PN}-recipe-sbom.sbom-cve-check.yocto.json`.
-    fn cve_reports(ws: &Workspace, ds: &DataStore, pn: &str) -> Vec<PathBuf> {
+    pub fn cve_reports(ws: &Workspace, ds: &DataStore, pn: &str) -> Vec<PathBuf> {
         let static_path = |v: Option<crate::eval::Value>| -> Option<String> {
             let v = v?;
             (!v.unevaluated_python && v.unresolved.is_empty() && v.text.starts_with('/'))

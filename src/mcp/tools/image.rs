@@ -21,6 +21,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 mod preview;
+mod recipes;
+mod review;
 mod update;
 
 use super::{pkgdata as pkgdata_tool, recipe};
@@ -57,9 +59,12 @@ pub enum Show {
     /// What a build would install now, against the last image if there is one. With `package`:
     /// why that one.
     Preview,
-    /// What moving layers to other revisions (`update`) does to the image: its recipes and
-    /// packages, fixed CVEs, and what would stop the build.
+    /// What moving layers to other revisions (`update`) does to the image.
     Update,
+    /// The licences of the packages; `package`: a pattern (`*GPL-3*`).
+    Licenses,
+    /// Patched, ignored and open CVEs by recipe; `package`: one CVE id.
+    Cves,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -94,6 +99,8 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
         Show::Update
     } else if !args.add.is_empty() {
         Show::Preview
+    } else if args.package.as_deref().is_some_and(review::is_cve) {
+        Show::Cves
     } else if args.package.is_some() {
         Show::Why
     } else {
@@ -117,12 +124,23 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
     let mut notes: Vec<String> = Vec::new();
     let mut t = if show == Show::Changes {
         changes(ctx, &ds, &image, &args, full, &mut notes)?
-    } else if matches!(show, Show::Preview | Show::Update) {
+    } else if matches!(
+        show,
+        Show::Preview | Show::Update | Show::Licenses | Show::Cves
+    ) {
         let value = ds.value("PKGDATA_DIR");
         let dir = pkgdata_tool::locate(ctx, certain(&ds, "MACHINE"), value, &mut notes).await?;
         if show == Show::Update {
             progress::blocking(|| {
                 update::run(ctx, &index, &ds, &image, &args, dir, full, &mut notes)
+            })?
+        } else if show == Show::Licenses {
+            progress::blocking(|| {
+                review::licenses(ctx, &index, &ds, &image, &args, dir, full, &mut notes)
+            })?
+        } else if show == Show::Cves {
+            progress::blocking(|| {
+                review::cves(ctx, &index, &ds, &image, &args, dir, full, &mut notes)
             })?
         } else {
             preview::run(ctx, &index, &ds, &image, &args, dir, full, &mut notes)?

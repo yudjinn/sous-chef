@@ -23,10 +23,12 @@ pub mod variant;
 
 pub use anon::NoWrite;
 pub use datastore::{DataStore, OpKind, OpStatus, UnsetRecord, VarOp};
+pub(crate) use license::fnmatch;
 pub use overlay::Overlay;
 pub use replay::{
     AnonPython, ConfigCache, FunctionPiece, RefIssue, RefProblem, ReplayNotes, UncertainRef,
     compatible_host, compatible_machine, evaluate_overlay_with, evaluate_with, global_cache,
+    refused_licenses,
 };
 pub use variant::ClassExtend;
 

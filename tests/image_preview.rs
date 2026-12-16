@@ -422,3 +422,24 @@ async fn versions_and_packages_without_data() {
     assert!(!out.contains("remove\tlibz1"), "{out}");
     assert!(out.contains("so not compared: libz1"), "{out}");
 }
+
+#[tokio::test]
+async fn a_name_python_provides_is_not_called_missing() {
+    // As mesa.inc gives `libegl-mesa` its `libegl`: nothing else sets RPROVIDES, and the tools'
+    // variant of another recipe has the name too.
+    let f = fixture(|root| {
+        recipe(
+            root,
+            "mesh_1.0",
+            "PACKAGES =+ \"libgl-mesh\"\npython () {\n    # It isn't there otherwise\n    for p in (\"libgl\", \"libgles\"):\n        fullp = p + \"-mesh\"\n        d.appendVar(\"RPROVIDES:\" + fullp, \" \" + p)\n}\n",
+        );
+        recipe(root, "vnd-native_1.0", "RPROVIDES:${PN} = \"libgl\"\n");
+        recipe(root, "viewer_1.0", "RDEPENDS:${PN} = \"libgl absent\"\n");
+    });
+    let out = preview(&f, &["viewer"], None).await.unwrap();
+    assert!(
+        out.contains("nothing provides absent (viewer)") && !out.contains("provides libgl"),
+        "{out}"
+    );
+    assert!(out.contains("perhaps\tlibgl\t-\tmesh\t"), "{out}");
+}

@@ -2039,10 +2039,10 @@ next build would install. Reads what a build left (bitbake-semantics.md "Images"
 | Arg | Type | Notes |
 |---|---|---|
 | `image` | string | the image recipe, evaluated for the default machine and distro |
-| `show` | `"contents"` \| `"why"` \| `"changes"` \| `"preview"` \| `"update"` | default `contents`, `why` when `package` is given, `preview` when `add` is, `update` when `update` is |
-| `add` | string[] | `preview` and `update`: packages to add, as if in `IMAGE_INSTALL` |
+| `show` | `"contents"` \| `"why"` \| `"changes"` \| `"preview"` \| `"update"` \| `"licenses"` \| `"cves"` | default `contents`, `why` when `package` is given (`cves` when it is a CVE id), `preview` when `add` is, `update` when `update` is |
+| `add` | string[] | `preview`, `update`, `licenses` and `cves`: packages to add, as if in `IMAGE_INSTALL` |
 | `update` | string[] | `update`: `layer=REV`, or `layer=OLD..NEW` for an update already made; a layer's name or its repository's directory name |
-| `package` | string? | `why`, and `preview` for the chain of that one: a runtime or recipe-space package name, or a name an installed package provides |
+| `package` | string? | `why`, and `preview` for the chain of that one: a runtime or recipe-space package name, or a name an installed package provides. `licenses`: a pattern (`*GPL-3*`) for a licence, package or recipe. `cves`: a CVE id |
 | `from`, `to` | string? | `changes`: buildhistory revisions; default the last two commits that changed this image's package sizes |
 
 - `contents`: the packages of the image's manifest, largest first (`PKGSIZE`, bytes), with the
@@ -2099,6 +2099,22 @@ next build would install. Reads what a build left (bitbake-semantics.md "Images"
   what BitBake itself would do if it moves too. A revision with the `layer.conf` format of end of
   October 2026 (`LAYERNAME`) is refused. About 15 s with OE-core and meta-openembedded.
 
+- `licenses`: the licences of the packages a build would install (those of `preview`, so the image need
+  not be built), and of the recipes deployed beside the root file system (the kernel,
+  `EXTRA_IMAGEDEPENDS`). Rows `license packages recipes`, `(a choice)` for a term of `A | B`; with
+  `package` one row `package recipe license loc` for each match. `LICENSE:<package>` goes before
+  `LICENSE`. A warning names the packages `INCOMPATIBLE_LICENSE` refuses, with
+  `INCOMPATIBLE_LICENSE_EXCEPTIONS`, as `do_rootfs` checks them with the image's values; a note the
+  recipes with `LICENSE_FLAGS`. It is what the metadata says: no source is looked at.
+- `cves`: rows `recipe version open patched ignored "open ids" loc` for the same recipes, those with open
+  CVEs first. From the metadata: patches that name a CVE, `CVE_STATUS` (with `CVE_STATUS_GROUPS` and
+  `CVE_CHECK_STATUSMAP`) and `CVE_CHECK_IGNORE`, by the rules of the release (`recipe` `show=cve` has the
+  details). From a build: the image's CVE report (`<image>.sbom-cve-check.yocto.json`, or
+  `<image>.json` of `cve-check`), or else each recipe's. Where both name a CVE, the metadata counts, as a
+  patch may be newer than the report; a warning names recipes whose version is another one than the
+  report's. **Without a report `open` is `?`**: the metadata only knows the CVEs somebody has dealt
+  with. With a CVE id: the recipes that name it and what they say. No network, no CVE database.
+
 A package no chain reaches is reported as `not reached from the image's variables`, not
 explained: complementary packages (`dev-pkgs`), locales, and a provider the package manager
 chose leave no edge.
@@ -2112,7 +2128,9 @@ second and the 37 of the first. With the package data of one of its 28 recipes t
 no package of another recipe is missing from it. `update` over three months of OE-core's `wrynose`
 branch (254 commits): the 15 CVEs patched and the 3 with a status in `curl`, and the version and status
 changes of `openssl`, `util-linux` and `xz`, are those of the commit log, and `busybox`, which no commit
-touched, is not listed.
+touched, is not listed. `licenses` gives the recipe and licence of all 41 packages as the build's
+`license.manifest` has them; the numbers of `cves` are those of `recipe` `show=cve` for each recipe. The
+report of a build was only read from files written for the tests.
 
 ```
 step	package	because	loc

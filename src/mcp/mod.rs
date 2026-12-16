@@ -659,7 +659,7 @@ pub static TOOLS: &[ToolEntry] = &[
     tool!(
         image,
         Deferred,
-        "An image's packages, why one is in it, what changed between builds, what the next build or a layer update would change."
+        "An image's packages and why, licences, CVEs, changes between builds, and what the next build or a layer update does."
     ),
     tool!(
         impact,
