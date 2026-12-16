@@ -1005,7 +1005,8 @@ pub fn parse(code: &str) -> Result<Expr, Stop> {
 
 /// [`parse`] for code in a class function with these names.
 pub(super) fn parse_in(code: &str, names: &Names) -> Result<Node, Stop> {
-    let toks = tokenize(code.trim_matches(py_space))?;
+    let mut toks = tokenize(code.trim_matches(py_space))?;
+    own_d(&mut toks);
     if toks.is_empty() {
         return Err(unsupported("an empty expression"));
     }
@@ -1020,6 +1021,63 @@ pub(super) fn parse_in(code: &str, names: &Names) -> Result<Node, Stop> {
         return Err(unsupported("text after the expression"));
     }
     Ok(n)
+}
+
+/// `'%s' % d for d in X`: a comprehension has names of its own, so its `d` is not the
+/// datastore. It gets a name that no source can write. `X`, the first iterable, belongs to
+/// what is around the comprehension and keeps its `d`.
+fn own_d(toks: &mut [Tok]) {
+    let is = |t: Option<&Tok>, s: &str| matches!(t, Some(Tok::Name(n)) if n == s);
+    let opens = |t: &Tok| matches!(t, Tok::Op("(" | "[" | "{"));
+    let closes = |t: &Tok| matches!(t, Tok::Op(")" | "]" | "}"));
+    for at in 0..toks.len() {
+        if !is(toks.get(at), "for") {
+            continue;
+        }
+        // The first `name` at this level from `from` on, else the end of the comprehension.
+        let next = |from: usize, name: &str| {
+            let mut depth = 0usize;
+            let mut i = from;
+            while let Some(t) = toks.get(i) {
+                if depth == 0 && (closes(t) || is(Some(t), name)) {
+                    break;
+                }
+                depth = (depth + usize::from(opens(t))).saturating_sub(usize::from(closes(t)));
+                i += 1;
+            }
+            i
+        };
+        let within = next(at, "in");
+        if !(at..within).any(|i| is(toks.get(i), "d")) {
+            continue;
+        }
+        let conditions = next(within, "if");
+        let end = next(conditions, "");
+        let mut depth = 0usize;
+        let mut start = at;
+        while let Some(t) = start.checked_sub(1).and_then(|i| toks.get(i)) {
+            if depth == 0 && opens(t) {
+                break;
+            }
+            depth = (depth + usize::from(closes(t))).saturating_sub(usize::from(opens(t)));
+            start -= 1;
+        }
+        let own: Vec<usize> = (start..within).chain(conditions..end).collect();
+        // Code in an f-string is read by itself: the parser refuses the comprehension.
+        if own
+            .iter()
+            .any(|i| matches!(toks.get(*i), Some(Tok::Formatted(_))))
+        {
+            continue;
+        }
+        for i in own {
+            let attribute = i > 0 && matches!(toks[i - 1], Tok::Op("."));
+            let keyword = matches!(toks.get(i + 1), Some(Tok::Op("=")));
+            if is(toks.get(i), "d") && !attribute && !keyword {
+                toks[i] = Tok::Name("d of a comprehension".into());
+            }
+        }
+    }
 }
 
 /// Positional and keyword arguments of a call.
