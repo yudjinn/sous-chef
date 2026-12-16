@@ -739,6 +739,7 @@ mod tests {
         let layer = |name: &str, priority| Layer {
             name: name.into(),
             root: root.join(name),
+            written: root.join(name),
             collections: vec![],
             priority,
             compat: vec![],

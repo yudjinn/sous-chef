@@ -1086,7 +1086,8 @@ fn config_pass(
         if !r.exists(&conf) {
             continue;
         }
-        let dir = layer.root.to_string_lossy().to_string();
+        // `cookerdata.py`: the BBLAYERS word itself, symlinks and `..` kept.
+        let dir = layer.written.to_string_lossy().to_string();
         put(&mut r.ds, "LAYERDIR", &dir);
         put(&mut r.ds, "LAYERDIR_RE", &re_escape(&dir));
         r.visit(&conf, FileKind::Conf, bblayers_via.clone(), true)?;
@@ -2182,7 +2183,8 @@ fn file_layername(ds: &DataStore, ws: &Workspace, abs: &Path, layer: &str) -> Op
         }
     }
     pats.sort_by(|a, b| b.1.cmp(&a.1));
-    let path = abs.to_string_lossy();
+    let path = ws.written_path(abs);
+    let path = path.to_string_lossy();
     for (c, p) in &pats {
         if let Ok(re) = Regex::new(&format!("^(?:{p})"))
             && re.is_match(&path)
@@ -2521,11 +2523,13 @@ impl<'a> Replay<'a> {
             via: via.clone(),
         });
         let is_class = file_kind == FileKind::Class;
+        let written = self.ws.written_path(abs);
+        let written = written.to_string_lossy();
         let old_file = if is_class {
             None
         } else {
             let old = self.ds.raw("FILE");
-            self.set_file(&abs.to_string_lossy());
+            self.set_file(&written);
             Some(old)
         };
         let classname = if is_class {
@@ -2542,7 +2546,7 @@ impl<'a> Replay<'a> {
         self.stack.pop();
         if restore
             && let Some(Some(old)) = old_file
-            && old != abs.to_string_lossy()
+            && old != written
         {
             self.set_file(&old);
         }
@@ -3615,7 +3619,7 @@ impl<'a> Replay<'a> {
                 .map(|c| c.as_os_str().to_string_lossy().to_string())
                 .collect();
             if Path::new(prefix).is_absolute() {
-                let whole = f.to_string_lossy().to_string();
+                let whole = self.ws.written_path(f).to_string_lossy().to_string();
                 if re.is_match(&whole) {
                     rels.insert(whole);
                 }
@@ -3653,7 +3657,7 @@ impl<'a> Replay<'a> {
                 .split(':')
                 .filter(|e| !e.is_empty() && !e.contains("${"))
             {
-                let p = normalize(Path::new(e));
+                let p = self.ws.real_path(Path::new(e));
                 if !p.is_absolute() {
                     continue;
                 }
@@ -3810,7 +3814,7 @@ impl<'a> Replay<'a> {
         let p = Path::new(word);
         let bbpath = self.bbpath();
         let cands: Vec<PathBuf> = if p.is_absolute() {
-            vec![normalize(p)]
+            vec![self.ws.real_path(p)]
         } else if mode == "include_all" {
             bbpath.iter().map(|e| normalize(&e.join(p))).collect()
         } else {
@@ -4088,6 +4092,7 @@ impl<'a> Replay<'a> {
     /// Falls back to the first of `own` (the collections of the layer the file is in) when
     /// no pattern can be evaluated.
     fn file_collection(&self, path: &Path, own: &[String]) -> Option<String> {
+        let path = self.ws.written_path(path);
         let text = path.to_string_lossy();
         let mut best: Option<(usize, String)> = None;
         let mut any = false;

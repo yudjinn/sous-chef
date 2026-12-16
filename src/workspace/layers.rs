@@ -275,6 +275,7 @@ fn read_layer_confs_all(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| layerdir.clone()),
             root: root.clone(),
+            written: root.clone(),
             collections,
             priority: 0,
             compat: Vec::new(),
