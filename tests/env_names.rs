@@ -59,6 +59,18 @@ const ALLOWED: &[(&str, &str)] = &[
         "to say in status that it is withheld from BitBake (bitbake::env::STRIPPED_ENV, withheld_env); and std::env::temp_dir, the last-resort cache directory",
     ),
     (
+        "COLUMNS",
+        "the width to lay a table out for when stdout is not a terminal (term::Style)",
+    ),
+    (
+        "NO_COLOR",
+        "no colour on a terminal (no-color.org; term::Style)",
+    ),
+    (
+        "TERM",
+        "no colour on a terminal that is `dumb` (term::Style)",
+    ),
+    (
         "CARGO_*",
         "compile time only (env!): the package version and the manifest directory, set by Cargo",
     ),

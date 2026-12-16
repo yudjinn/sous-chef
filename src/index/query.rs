@@ -530,6 +530,17 @@ pub fn recipe_names_like(index: &Index, q: &str, limit: usize) -> Result<Vec<Str
     collect(index, &sql, &[&pattern], |r| r.get::<_, String>(0))
 }
 
+/// Distinct names of assigned variables that start with `prefix` (case counts), sorted, at
+/// most `limit`. Names built from others (`FILES:${PN}`) are left out. For completion.
+pub fn variable_names(index: &Index, prefix: &str, limit: usize) -> Result<Vec<String>> {
+    let sql = format!(
+        "SELECT DISTINCT base FROM statements WHERE kind = 'assign' \
+         AND substr(base, 1, length(?1)) = ?1 AND instr(base, '$') = 0 \
+         ORDER BY base LIMIT {limit}"
+    );
+    collect(index, &sql, &[&prefix], |r| r.get::<_, String>(0))
+}
+
 /// Distinct class names (stems of indexed `.bbclass` files, any directory) containing `q`,
 /// ASCII case-insensitive, sorted, at most `limit`. For "did you mean" lists.
 pub fn class_names_like(index: &Index, q: &str, limit: usize) -> Result<Vec<String>> {

@@ -52,9 +52,8 @@ pub enum Mode {
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct Args {
-    /// Default `find_path`.
-    #[serde(default)]
-    pub mode: Mode,
+    /// Default `find_path`; with only `package`, `package_info`; with only `recipe`, `list_pkgs`.
+    pub mode: Option<Mode>,
     /// For `find_path`: a target path or glob, e.g. `*/libssl.so*`.
     pub path: Option<String>,
     /// For `list_pkg_files`, `lookup_recipe`, `package_info`: a package name.
@@ -104,7 +103,14 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
         }
         Some(dir) => {
             let pd = PkgData::new(dir, &confine);
-            match args.mode {
+            let mode = args
+                .mode
+                .unwrap_or(match (&args.path, &args.package, &args.recipe) {
+                    (None, Some(_), _) => Mode::PackageInfo,
+                    (None, None, Some(_)) => Mode::ListPkgs,
+                    _ => Mode::FindPath,
+                });
+            match mode {
                 Mode::FindPath => find_path(ctx, &index, &pd, &args, &mut notes)?,
                 Mode::ListPkgFiles => list_pkg_files(ctx, &index, &pd, &args, &mut notes)?,
                 Mode::LookupRecipe => lookup_recipe(ctx, &index, &pd, &args, &mut notes)?,

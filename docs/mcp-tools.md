@@ -1988,7 +1988,7 @@ builds; reads plain files only.
 
 | Arg | Type | Notes |
 |---|---|---|
-| `mode` | `"find_path"` \| `"list_pkg_files"` \| `"lookup_recipe"` \| `"list_pkgs"` \| `"package_info"` | default `find_path`; the `oe-pkgdata-util` spellings (`find-path`, ...) are accepted |
+| `mode` | `"find_path"` \| `"list_pkg_files"` \| `"lookup_recipe"` \| `"list_pkgs"` \| `"package_info"` | default `find_path`, or with only `package` `package_info`, with only `recipe` `list_pkgs`; the `oe-pkgdata-util` spellings (`find-path`, ...) are accepted |
 | `path` | string? | `find_path`: a path or glob on the target (`fnmatch` rules: `*` crosses `/`) |
 | `package` | string? | `list_pkg_files`, `lookup_recipe`, `package_info`: a runtime name (renamed, e.g. `libfoo2`), a recipe-space name or an `RPROVIDES` name, looked up as `oe-pkgdata-util` does (`runtime-rprovides/`, then `runtime-reverse/`, then `runtime/`); a note says which it was |
 | `recipe` | string? | `list_pkgs` |

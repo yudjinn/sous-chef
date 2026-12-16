@@ -84,7 +84,7 @@ fn fx(pkgdata: bool, conf: bool) -> Fx {
 
 fn args(mode: Mode) -> Args {
     Args {
-        mode,
+        mode: Some(mode),
         path: None,
         package: None,
         recipe: None,
@@ -244,5 +244,5 @@ async fn arguments_are_checked() {
     // Kebab-case modes as oe-pkgdata-util spells them are accepted.
     let v: Args =
         serde_json::from_value(serde_json::json!({"mode": "find-path", "path": "/x"})).unwrap();
-    assert_eq!(v.mode, Mode::FindPath);
+    assert_eq!(v.mode, Some(Mode::FindPath));
 }

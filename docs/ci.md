@@ -290,7 +290,7 @@ prints the values that differ ([mcp-tools.md](mcp-tools.md), `impact`). As a job
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # the merge base is needed
-      - run: sous-chef impact --base "origin/$GITHUB_BASE_REF" --layer meta-mine --format markdown >> "$GITHUB_STEP_SUMMARY"
+      - run: sous-chef impact --base "origin/$GITHUB_BASE_REF" --in-layer meta-mine --format markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 It needs the workspace the layer is built in (a build directory or `layers` in

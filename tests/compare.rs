@@ -235,8 +235,101 @@ fn a_lookup_that_cannot_answer_exits_2_with_nothing_on_stdout() {
         assert_eq!(o.status.code(), Some(2), "{a:?}");
         assert!(o.stdout.is_empty(), "{a:?}");
         assert!(
-            String::from_utf8_lossy(&o.stderr).starts_with(&format!("sous-chef {}: ", a[0])),
+            String::from_utf8_lossy(&o.stderr).contains(if a.contains(&"nope") {
+                "invalid value"
+            } else {
+                a[0]
+            }),
             "{a:?}"
         );
     }
+}
+
+#[test]
+fn the_other_tools_are_commands_too() {
+    let cache = tempfile::tempdir().unwrap();
+    for (a, want) in [
+        (vec!["layers"], "layer\tpriority\t"),
+        (vec!["status"], "state\tready\n"),
+        (vec!["overrides", "hello"], "\tpn-hello\t"),
+        (
+            vec!["search", "SRC_URI", "--in-layer", "meta-vendor"],
+            "meta-vendor:recipes-core/hello/hello_%.bbappend:",
+        ),
+        (
+            vec!["item", "meta-vendor:recipes-core/hello/hello_%.bbappend:5"],
+            "SRC_URI:append:boardx = \" file://boardx.cfg\"",
+        ),
+        (
+            vec![
+                "scaffold",
+                "recipe",
+                "newthing",
+                "--in-layer",
+                "meta-mine",
+                "--recipe-version",
+                "1.10",
+                "--option",
+                "license=MIT",
+                "--option",
+                "category=recipes-core",
+            ],
+            "newthing_1.10.bb",
+        ),
+        // The option is the command's own, not the global `--layer DIR`.
+        (
+            vec!["impact", "--edit", "meta-mine:conf/layer.conf=/dev/null"],
+            "",
+        ),
+    ] {
+        let o = cli(cache.path(), &a);
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(o.status.success(), "{a:?}: {o:?}");
+        assert!(out.contains(want), "{a:?}: {out}");
+    }
+}
+
+#[test]
+fn a_pipe_gets_tabs_and_a_table_can_be_asked_for() {
+    let cache = tempfile::tempdir().unwrap();
+    let text = cli(cache.path(), &["layers"]);
+    let table = cli(cache.path(), &["layers", "--format", "table"]);
+    assert!(text.stdout.contains(&b'\t'));
+    assert!(!table.stdout.contains(&b'\t') && !table.stdout.contains(&b'\x1b'));
+    let words = |o: &Output| -> Vec<String> {
+        String::from_utf8_lossy(&o.stdout)
+            .split_whitespace()
+            .map(String::from)
+            .collect()
+    };
+    assert_eq!(words(&text), words(&table));
+}
+
+#[test]
+fn the_shell_completes_names_of_the_workspace() {
+    let cache = tempfile::tempdir().unwrap();
+    let complete = |words: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_sous-chef"))
+            .current_dir(common::fixture_ws_root())
+            .env("XDG_CACHE_HOME", cache.path())
+            .env("COMPLETE", "zsh")
+            .env("_CLAP_IFS", "\n")
+            .env("_CLAP_COMPLETE_INDEX", words.len().to_string())
+            .args(["--", "sous-chef"])
+            .args(words)
+            .output()
+            .unwrap();
+        assert!(o.status.success() && o.stderr.is_empty(), "{o:?}");
+        String::from_utf8(o.stdout).unwrap()
+    };
+    // Before the first command there is no index: no names, and no message either.
+    assert_eq!(complete(&["recipe", "hel"]), "");
+    cli(cache.path(), &["index"]);
+    assert!(complete(&["recipe", "hel"]).lines().any(|l| l == "hello"));
+    assert!(complete(&["var", "SRC_"]).lines().any(|l| l == "SRC_URI"));
+    assert_eq!(
+        complete(&["compare", "hello", "--machines", "qemux86,boar"]),
+        "qemux86,boardx"
+    );
+    assert!(complete(&["layers", "--show", "sha"]).contains("shadowed"));
 }

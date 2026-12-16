@@ -13,8 +13,13 @@ change tool arguments, output formats and configuration keys.
   machines, distros or multiconfigs, with the statements that make the difference.
 - `image` tool: a built image's packages by size, why a package is in it (the chain of statements
   from the image to it), and what changed between two builds, from buildhistory.
-- `sous-chef recipe`, `var`, `deps`, `compare` and `image`: the tools of the same names from the shell,
-  without an output budget unless `--budget` gives one.
+- The tools from the shell: `sous-chef recipe`, `var`, `deps`, `compare`, `overrides`, `search`,
+  `item`, `class`, `layers`, `image`, `pkgdata`, `log`, `sigs`, `scaffold`, `slice` and `status`, with
+  the tools' own arguments as options and no output budget unless `--budget` gives one.
+- On a terminal, commands print aligned, wrapped and coloured tables (`--format table`); into a
+  pipe goes the tab-separated text as before.
+- Shell completion with the workspace's recipes, variables, machines, distros, classes and layers:
+  `source <(COMPLETE=bash sous-chef)`, or `zsh`, `fish`, `elvish`, `powershell`.
 - `impact` tool and `sous-chef impact`: the final values a change changes, for edits that are not
   written or for the work since a git revision; `--format markdown` for a pull request.
 - `layers` names the layers on disk that are not enabled.
@@ -27,6 +32,7 @@ change tool arguments, output formats and configuration keys.
 - A variable that a python library function writes (`oe.utils.make_arch_independent(d)` in
   `allarch.bbclass`) is marked uncertain: `OVERRIDES`, `DEPENDS` and `FILESPATH` of allarch recipes
   were wrong without a warning. The functions are read from the layers' own `lib/`.
+- `pkgdata` with only `package` answers as `package_info`, with only `recipe` as `list_pkgs`.
 - `scripts/live-env.sh` and `scripts/differential.sh` work in a locale with a decimal comma.
 - `var` writes `final (uncertain):` when BitBake's value may be another, and one warning for all the
   anonymous python whose writes cannot be told from its text, instead of one each.

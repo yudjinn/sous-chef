@@ -1,177 +1,409 @@
-//! The lookup subcommands: `sous-chef recipe | var | deps | compare | image`.
+//! The tools as commands: `sous-chef recipe | var | search | layers | ...`.
 //!
-//! Each builds the arguments of the MCP tool of the same name and calls it through the
-//! registry ([`mcp::find_tool`]), so the answer and the accepted values are the tool's and
-//! cannot drift from it. Two things differ from a tool call, because the reader is a person
-//! or a script and not a model paying for context: there is no output budget unless
-//! `--budget` gives one, and long values are printed whole instead of going to a handle.
+//! The commands are generated from the MCP tool registry: [`COMMANDS`] says only what a
+//! schema cannot (the one-line help for a person, which arguments are positional, which
+//! need another name on a command line), and every option, its help and its accepted values
+//! come from the tool's argument schema. A tool argument added later is an option without
+//! any work here, and a test fails when a new tool has neither a command nor a reason not
+//! to have one.
+//!
+//! The answer is the tool's. Three things differ from a tool call, because the reader is a
+//! person or a script and not a model paying for context: there is no output budget unless
+//! `--budget` gives one, long values are printed whole instead of going to a handle, and on
+//! a terminal the text is laid out by [`crate::term`]. Into a pipe or a file goes the
+//! documented text, byte for byte.
 
 use std::io::Write;
 
-use clap::Args;
-use serde_json::{Map, Value, json};
+use clap::builder::PossibleValuesParser;
+use clap::{Arg, ArgAction, ArgMatches, Command, ValueEnum};
+use rmcp::model::JsonObject;
+use serde_json::{Value, json};
 
+use crate::complete;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::mcp::{self, Ctx};
-use crate::render::{self, Format};
+use crate::mcp::{self, Ctx, ToolEntry};
+use crate::{render, term};
 
-/// Output arguments every lookup command takes.
-#[derive(Debug, Clone, Args)]
-pub struct OutputArgs {
-    #[arg(long, value_enum, default_value_t = Format::Text)]
-    pub format: Format,
-    /// Cut the output to about this many tokens, as the MCP tool does (default: everything).
-    #[arg(long, value_name = "TOKENS")]
-    pub budget: Option<usize>,
+/// What a tool's schema does not say about its command.
+#[derive(Debug, Clone, Copy)]
+pub struct ToolCommand {
+    /// The tool, and the command of the same name.
+    pub tool: &'static str,
+    pub about: &'static str,
+    /// Arguments given by position, in order; the others are options.
+    pub positional: &'static [&'static str],
+    /// Positional arguments that must be given although the tool can do without (`-` then
+    /// stands for leaving it out).
+    pub required: &'static [&'static str],
+    /// The output is source or log text, not a table: never laid out.
+    pub raw: bool,
 }
 
-#[derive(Debug, Clone, Args)]
-pub struct RecipeCliArgs {
-    /// A recipe name, name_version, or a pointer to a .bb or .bbappend.
-    pub name: String,
-    /// The version to show (default: the one BitBake picks).
-    #[arg(long = "recipe-version", value_name = "PV")]
-    pub version: Option<String>,
-    /// summary, tree, outline, sources, tasks, packages or cve.
-    #[arg(long, default_value = "summary")]
-    pub show: String,
-    /// Evaluate in this multiconfig.
-    #[arg(long)]
-    pub mc: Option<String>,
-    #[command(flatten)]
-    pub output: OutputArgs,
+const fn command(
+    tool: &'static str,
+    positional: &'static [&'static str],
+    about: &'static str,
+) -> ToolCommand {
+    ToolCommand {
+        tool,
+        about,
+        positional,
+        required: &[],
+        raw: false,
+    }
 }
 
-#[derive(Debug, Clone, Args)]
-pub struct VarCliArgs {
-    /// The variable: SRC_URI, 'FILES:${PN}', VAR[flag], or a function such as do_install.
-    pub name: String,
-    /// The recipe (default: the global configuration).
-    pub recipe: Option<String>,
-    #[arg(long)]
-    pub machine: Option<String>,
-    #[arg(long)]
-    pub distro: Option<String>,
-    /// Evaluate in this multiconfig.
-    #[arg(long)]
-    pub mc: Option<String>,
-    /// Also show VAR[flag] operations.
-    #[arg(long)]
-    pub flags: bool,
-    #[command(flatten)]
-    pub output: OutputArgs,
+/// The generated commands, in the order of `--help`.
+pub const COMMANDS: &[ToolCommand] = &[
+    command(
+        "recipe",
+        &["name"],
+        "Show a recipe: files, versions, bbappends, classes, sources, tasks, packages",
+    ),
+    command(
+        "var",
+        &["name", "recipe"],
+        "Show the final value of a variable and every statement it comes from",
+    ),
+    command(
+        "deps",
+        &["recipe"],
+        "Show a recipe's dependencies, what depends on it, or who provides a name",
+    ),
+    ToolCommand {
+        required: &["recipe"],
+        ..command(
+            "compare",
+            &["recipe", "name"],
+            "Compare a recipe ('-': the configuration), or one variable, across machines, distros or multiconfigs",
+        )
+    },
+    command(
+        "overrides",
+        &["recipe"],
+        "Show the OVERRIDES in effect, the statements they select, and overrides that match nothing",
+    ),
+    command(
+        "search",
+        &["query"],
+        "Find statements, text or a regular expression in the layers",
+    ),
+    ToolCommand {
+        raw: true,
+        ..command(
+            "item",
+            &["loc"],
+            "Print the lines of a pointer (layer:path:A-B) or of a named statement",
+        )
+    },
+    command(
+        "class",
+        &["name"],
+        "Show a class: which file wins, its interface and tasks, who inherits it",
+    ),
+    command(
+        "layers",
+        &[],
+        "List the layers; or what is shadowed, what the bbappends match, what is incompatible",
+    ),
+    command(
+        "image",
+        &["image", "package"],
+        "Show what a built image holds, why a package is in it, or what changed between builds",
+    ),
+    command(
+        "pkgdata",
+        &["path"],
+        "Find the package and recipe that ship a file, or what a built package holds",
+    ),
+    command(
+        "log",
+        &["recipe", "task"],
+        "Show the first error of a failed task's log (default: the last failure)",
+    ),
+    command("sigs", &["recipe", "task"], "Show why a task ran again"),
+    command(
+        "scaffold",
+        &["kind", "name"],
+        "Create a recipe, bbappend, layer, class or .inc split (shown only, unless --write)",
+    ),
+    ToolCommand {
+        raw: true,
+        ..command(
+            "slice",
+            &["handle"],
+            "Print part of a stored output, by the handle (h:...) another command gave",
+        )
+    },
+    command(
+        "status",
+        &[],
+        "Show the workspace, the index and the build environment sous-chef found",
+    ),
+];
+
+/// Tools without a generated command, and why.
+pub const NOT_GENERATED: &[(&str, &str)] = &[
+    ("lint", "its own command, with exit statuses and CI formats"),
+    ("audit", "its own command, which writes a report"),
+    ("diff", "its own command, which writes the whole diff"),
+    ("impact", "its own command, which reads edits from files"),
+    (
+        "bitbake",
+        "background jobs need a server; run bitbake itself",
+    ),
+];
+
+/// The name of a tool argument on the command line, where it is not the argument's own:
+/// `--layer` and `--version` mean something else there.
+fn option_name(arg: &str) -> String {
+    match arg {
+        "layer" => "in-layer".into(),
+        "version" => "recipe-version".into(),
+        "options" => "option".into(),
+        a => a.replace('_', "-"),
+    }
 }
 
-#[derive(Debug, Clone, Args)]
-pub struct DepsCliArgs {
-    /// A recipe, or with --kind providers a provided name such as virtual/kernel.
-    pub recipe: String,
-    /// build, runtime, packageconfig, reverse, providers or mcdepends.
-    #[arg(long, default_value = "build")]
-    pub kind: String,
-    #[arg(long)]
-    pub depth: Option<u32>,
-    /// Evaluate in this multiconfig.
-    #[arg(long)]
-    pub mc: Option<String>,
-    #[command(flatten)]
-    pub output: OutputArgs,
+/// `--format` of the generated commands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+pub enum CliFormat {
+    /// `table` on a terminal, else `text`.
+    #[default]
+    Auto,
+    /// Aligned columns.
+    Table,
+    /// Tab-separated, header row first.
+    Text,
+    /// The same data as JSON.
+    Json,
 }
 
-#[derive(Debug, Clone, Args)]
-pub struct CompareCliArgs {
-    /// The recipe ('-' for the global configuration).
-    pub recipe: String,
-    /// The variable (default: every variable that is set differently).
-    pub name: Option<String>,
-    /// Machines, comma-separated; a single one is compared with the configured default.
-    #[arg(long, value_delimiter = ',')]
-    pub machines: Vec<String>,
-    /// Distros, comma-separated, combined with each machine.
-    #[arg(long, value_delimiter = ',')]
-    pub distros: Vec<String>,
-    /// Multiconfigs, comma-separated, compared with the default configuration.
-    #[arg(long, value_delimiter = ',')]
-    pub mcs: Vec<String>,
-    #[command(flatten)]
-    pub output: OutputArgs,
+impl CliFormat {
+    /// Whether the answer is laid out for a person.
+    fn for_person(self) -> bool {
+        match self {
+            CliFormat::Auto => term::is_terminal(),
+            CliFormat::Table => true,
+            CliFormat::Text | CliFormat::Json => false,
+        }
+    }
 }
 
-#[derive(Debug, Clone, Args)]
-pub struct ImageCliArgs {
-    /// The image recipe, e.g. core-image-minimal.
-    pub image: String,
-    /// Show why this package is installed (default: the image's packages by size).
-    pub package: Option<String>,
-    /// Show what changed between two builds instead (needs buildhistory).
-    #[arg(long, conflicts_with = "package")]
-    pub changes: bool,
-    /// With --changes: the older buildhistory revision (default: the build before).
-    #[arg(long, value_name = "REV", requires = "changes")]
-    pub from: Option<String>,
-    /// With --changes: the newer buildhistory revision (default: the last build).
-    #[arg(long, value_name = "REV", requires = "changes")]
-    pub to: Option<String>,
-    #[command(flatten)]
-    pub output: OutputArgs,
+/// Every generated command, for [`clap::Command::subcommands`].
+pub fn commands() -> Vec<Command> {
+    COMMANDS
+        .iter()
+        .filter_map(|c| Some(build(c, mcp::find_tool(c.tool)?)))
+        .collect()
 }
 
-pub fn recipe(cfg: &Config, a: &RecipeCliArgs) -> Result<()> {
-    let args = json!({ "name": a.name, "version": a.version, "show": a.show, "mc": a.mc });
-    call(cfg, "recipe", args, &a.output)
+/// The kind of value a schema property takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Text,
+    Integer,
+    Switch,
+    List,
+    Object,
 }
 
-pub fn var(cfg: &Config, a: &VarCliArgs) -> Result<()> {
-    let args = json!({
-        "name": a.name, "recipe": a.recipe, "machine": a.machine, "distro": a.distro,
-        "mc": a.mc, "flags": a.flags,
-    });
-    call(cfg, "var", args, &a.output)
+fn kind_of(property: &Value) -> Kind {
+    match property.get("type").and_then(Value::as_str) {
+        Some("integer") => Kind::Integer,
+        Some("boolean") => Kind::Switch,
+        Some("array") => Kind::List,
+        Some("object") => Kind::Object,
+        _ => Kind::Text,
+    }
 }
 
-pub fn deps(cfg: &Config, a: &DepsCliArgs) -> Result<()> {
-    let args = json!({ "recipe": a.recipe, "kind": a.kind, "depth": a.depth, "mc": a.mc });
-    call(cfg, "deps", args, &a.output)
+/// The argument schema's properties, compacted (enums in place, `Option<T>` as `T`).
+fn properties(tool: &ToolEntry) -> (JsonObject, Vec<String>) {
+    let schema = mcp::compact_schema(&(tool.schema)());
+    let required = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter_map(|v| Some(v.as_str()?.into())).collect())
+        .unwrap_or_default();
+    let props = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    (props, required)
 }
 
-pub fn compare(cfg: &Config, a: &CompareCliArgs) -> Result<()> {
-    let recipe = (a.recipe != "-").then_some(&a.recipe);
-    let args = json!({
-        "recipe": recipe, "name": a.name, "machines": a.machines, "distros": a.distros,
-        "mcs": a.mcs,
-    });
-    call(cfg, "compare", args, &a.output)
+fn build(c: &ToolCommand, tool: &ToolEntry) -> Command {
+    let (props, required) = properties(tool);
+    let mut cmd = Command::new(c.tool).about(c.about);
+    for name in c.positional {
+        if let Some(p) = props.get(*name) {
+            let must = required.iter().any(|r| r == name) || c.required.contains(name);
+            cmd = cmd.arg(
+                arg(c.tool, name, p)
+                    .value_name(name.to_uppercase())
+                    .required(must),
+            );
+        }
+    }
+    for (name, p) in &props {
+        if c.positional.contains(&name.as_str())
+            || matches!(name.as_str(), "budget_tokens" | "format")
+        {
+            continue;
+        }
+        cmd = cmd.arg(
+            arg(c.tool, name, p)
+                .long(option_name(name))
+                .required(required.contains(name)),
+        );
+    }
+    cmd.arg(
+        Arg::new("format")
+            .long("format")
+            .value_name("FORMAT")
+            .value_parser(clap::value_parser!(CliFormat))
+            .default_value("auto")
+            .help("auto is table on a terminal, text (tab-separated) otherwise"),
+    )
+    .arg(
+        Arg::new("budget_tokens")
+            .long("budget")
+            .value_name("TOKENS")
+            .value_parser(clap::value_parser!(usize))
+            .help("Cut the output to about this many tokens, as the MCP tool does (default: everything)"),
+    )
 }
 
-pub fn image(cfg: &Config, a: &ImageCliArgs) -> Result<()> {
-    let show = a.changes.then_some("changes");
-    let args = json!({
-        "image": a.image, "package": a.package, "show": show, "from": a.from, "to": a.to,
-    });
-    call(cfg, "image", args, &a.output)
+/// The help text of a schema description, without Markdown code marks and what clap says
+/// itself (a switch is off by default).
+fn help_text(description: &str) -> String {
+    let d = description
+        .replace('`', "")
+        .replace('\n', " ")
+        .replace(" (default false)", "")
+        .replace("(default false: ", "(otherwise: ");
+    d.trim_end_matches('.').to_string()
 }
 
-/// Calls the tool `name` with `args` and prints its answer on stdout.
-fn call(cfg: &Config, name: &str, args: Value, output: &OutputArgs) -> Result<()> {
-    let tool = mcp::find_tool(name).ok_or_else(|| Error::NotFound {
-        what: format!("tool {name}"),
-    })?;
-    let mut object: Map<String, Value> = match args {
-        Value::Object(o) => o.into_iter().filter(|(_, v)| !v.is_null()).collect(),
-        _ => Map::new(),
+fn arg(tool: &str, name: &str, property: &Value) -> Arg {
+    let description = property
+        .get("description")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let a = Arg::new(name.to_string()).help(help_text(description));
+    let a = match kind_of(property) {
+        Kind::Switch => return a.action(ArgAction::SetTrue),
+        Kind::Integer => a.value_name("N").value_parser(clap::value_parser!(u64)),
+        Kind::List => a
+            .value_name(name.to_uppercase())
+            .action(ArgAction::Append)
+            .value_delimiter(','),
+        Kind::Object => a.value_name("KEY=VALUE").action(ArgAction::Append),
+        Kind::Text => a.value_name(name.to_uppercase()),
     };
-    object.insert(
+    let values: Vec<String> = property
+        .get("enum")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter_map(|v| Some(v.as_str()?.into())).collect())
+        .unwrap_or_default();
+    if !values.is_empty() {
+        return a.value_parser(PossibleValuesParser::new(values));
+    }
+    match complete::source(tool, name) {
+        Some(s) => a.add(complete::completer(s)),
+        None => a,
+    }
+}
+
+/// The tool's argument object from a parsed command line. Only what was given is set, so
+/// the tool's own defaults apply.
+fn arguments(tool: &ToolEntry, m: &ArgMatches) -> Result<JsonObject> {
+    let (props, _) = properties(tool);
+    let mut out = JsonObject::new();
+    for (name, p) in &props {
+        if matches!(name.as_str(), "budget_tokens" | "format") {
+            continue;
+        }
+        let value = match kind_of(p) {
+            Kind::Switch => m.get_flag(name).then_some(Value::Bool(true)),
+            Kind::Integer => m.get_one::<u64>(name).map(|n| json!(n)),
+            Kind::Text => m
+                .get_one::<String>(name)
+                .filter(|s| *s != "-")
+                .map(|s| json!(s)),
+            Kind::List => m
+                .get_many::<String>(name)
+                .map(|l| Value::Array(l.map(|s| json!(s)).collect())),
+            Kind::Object => match m.get_many::<String>(name) {
+                Some(l) => Some(Value::Object(key_values(l)?)),
+                None => None,
+            },
+        };
+        if let Some(v) = value {
+            out.insert(name.clone(), v);
+        }
+    }
+    Ok(out)
+}
+
+/// `KEY=VALUE` pairs as an object. A value that is a JSON object, array or boolean is
+/// taken as such, anything else is text (`1.10` is a version, not a number).
+fn key_values<'a>(pairs: impl Iterator<Item = &'a String>) -> Result<JsonObject> {
+    let mut out = JsonObject::new();
+    for p in pairs {
+        let (k, v) = p.split_once('=').ok_or_else(|| Error::Invalid {
+            msg: format!("--option {p}: give KEY=VALUE"),
+        })?;
+        let value = match serde_json::from_str::<Value>(v) {
+            Ok(j @ (Value::Object(_) | Value::Array(_) | Value::Bool(_))) => j,
+            Err(e) if v.starts_with(['{', '[']) => {
+                return Err(Error::Invalid {
+                    msg: format!("--option {k}: not valid JSON: {e}"),
+                });
+            }
+            _ => json!(v),
+        };
+        if out.insert(k.to_string(), value).is_some() {
+            return Err(Error::Invalid {
+                msg: format!("--option {k} is given twice"),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Runs the generated command `name` and prints the answer on stdout.
+pub fn run(cfg: &Config, name: &str, m: &ArgMatches) -> Result<()> {
+    let missing = || Error::NotFound {
+        what: format!("command {name}"),
+    };
+    let command = COMMANDS
+        .iter()
+        .find(|c| c.tool == name)
+        .ok_or_else(missing)?;
+    let tool = mcp::find_tool(name).ok_or_else(missing)?;
+    let format = m
+        .get_one::<CliFormat>("format")
+        .copied()
+        .unwrap_or_default();
+    let budget = m.get_one::<usize>("budget_tokens").copied();
+
+    let mut args = arguments(tool, m)?;
+    args.insert(
         "budget_tokens".into(),
-        json!(output.budget.unwrap_or(render::WHOLE)),
+        json!(budget.unwrap_or(render::WHOLE)),
     );
-    object.insert(
-        "format".into(),
-        match output.format {
-            Format::Text => "text".into(),
-            Format::Json => "json".into(),
-        },
-    );
+    let wire = if format == CliFormat::Json {
+        "json"
+    } else {
+        "text"
+    };
+    args.insert("format".into(), wire.into());
+
     let ctx = Ctx::open(cfg.clone())?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -179,9 +411,41 @@ fn call(cfg: &Config, name: &str, args: Value, output: &OutputArgs) -> Result<()
     let text = rt.block_on(async {
         // Refreshed here, so the answer carries no "reindexed N files" line.
         ctx.index.lock().await.refresh(&ctx.workspace)?;
-        (tool.call)(&ctx, object).await
+        (tool.call)(&ctx, args).await
     })?;
-    print(&text)
+    if format.for_person() && !command.raw {
+        let text = as_commands(&text);
+        print(&term::pretty(&text, term::Style::stdout()))
+    } else {
+        print(&text)
+    }
+}
+
+/// The last line of a digest names the `slice` call for more of it: for a person, the
+/// command.
+fn as_commands(text: &str) -> String {
+    text.lines()
+        .map(|l| {
+            match l
+                .strip_prefix("slice handle=")
+                .and_then(|r| r.split_once(' '))
+            {
+                Some((handle, _)) => format!(
+                    "more: sous-chef slice {handle} --failures (or --grep RE, --lines A-B)\n"
+                ),
+                None => format!("{l}\n"),
+            }
+        })
+        .collect()
+}
+
+/// Prints a command's tab-separated text: laid out on a terminal, as it is otherwise.
+pub fn print_text(text: &str) -> Result<()> {
+    if term::is_terminal() {
+        print(&term::pretty(text, term::Style::stdout()))
+    } else {
+        print(text)
+    }
 }
 
 /// Writes an answer to stdout, ending in a newline.
@@ -201,5 +465,59 @@ pub fn print(text: &str) -> Result<()> {
         // `sous-chef var ... | head` closes the pipe: not an error.
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
         r => Ok(r?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_has_a_command_or_a_reason() {
+        for t in mcp::TOOLS {
+            let generated = COMMANDS.iter().any(|c| c.tool == t.name);
+            let excused = NOT_GENERATED.iter().any(|(n, _)| *n == t.name);
+            assert!(generated != excused, "{}", t.name);
+        }
+        assert_eq!(COMMANDS.len() + NOT_GENERATED.len(), mcp::TOOLS.len());
+    }
+
+    #[test]
+    fn positional_arguments_exist_in_the_schema() {
+        for c in COMMANDS {
+            let (props, _) = properties(mcp::find_tool(c.tool).unwrap());
+            for p in c.positional.iter().chain(c.required) {
+                assert!(props.contains_key(*p), "{}: {p}", c.tool);
+            }
+        }
+    }
+
+    #[test]
+    fn a_digest_names_the_command_for_more() {
+        assert_eq!(
+            as_commands("a\tb\nslice handle=h:12 failures=true | grep=RE | lines=A-B\n"),
+            "a\tb\nmore: sous-chef slice h:12 --failures (or --grep RE, --lines A-B)\n"
+        );
+    }
+
+    #[test]
+    fn an_option_value_is_json_only_when_it_is_structured() {
+        let pairs: Vec<String> = [
+            "pv=1.10",
+            "ptest=true",
+            r#"set={"A":"b"}"#,
+            "u=http://x/?a=b",
+        ]
+        .map(String::from)
+        .to_vec();
+        let o = key_values(pairs.iter()).unwrap();
+        assert_eq!(o["pv"], json!("1.10"));
+        assert_eq!(o["ptest"], json!(true));
+        assert_eq!(o["set"], json!({"A": "b"}));
+        assert_eq!(o["u"], json!("http://x/?a=b"));
+        for bad in [vec!["x"], vec!["a={"], vec!["a=1", "a=2"]] {
+            let bad: Vec<String> = bad.into_iter().map(String::from).collect();
+            assert!(key_values(bad.iter()).is_err(), "{bad:?}");
+        }
     }
 }

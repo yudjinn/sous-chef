@@ -1,14 +1,16 @@
 # sous-chef
 
-sous-chef is an MCP server and Claude Code plugin that gives an AI agent an index and a
-static evaluator of the Yocto / OpenEmbedded layers of a workspace. It answers with
+sous-chef is an index and a static evaluator of the Yocto / OpenEmbedded layers of a
+workspace: a command-line tool for people and scripts, and an MCP server and Claude Code
+plugin that give an AI agent the same answers. It answers with
 **pointers** into the layers (`layer:path:A-B` plus a one-line snippet) instead of whole
 files, and it replays a recipe's files the way BitBake does (includes, inherits, bbappends
 in layer order, then the override chain), so "where does `SRC_URI` get its value for this
 recipe on this machine" is one call with a correct answer. The pointer approach comes
 from [atlas](https://github.com/bloodfeast/atlas) (see [Credits](#credits)).
 
-It is a single Rust binary that speaks MCP over stdio, with optional hooks for Claude Code.
+It is a single Rust binary: commands such as `sous-chef var SRC_URI curl`, the same tools over
+MCP on stdio (`sous-chef serve`), and optional hooks for Claude Code.
 It needs no build environment for lookups; it uses BitBake only when asked to run it.
 
 ## What it does
@@ -431,17 +433,38 @@ workspace").
 | `sous-chef lint [TARGET] [--rule ID]... [--severity S] [--fail-on S] [--format text\|json\|sarif\|github] [--all] [--as-release R [--only-release]] [--migrate-to R] [--baseline FILE \| --write-baseline FILE]` | Lints a recipe, pointer, layer or path; default the writable layers and the build configuration (`--all`: every layer). `--as-release` also checks against a release the layers do not claim; `--migrate-to` prints the migration report; SARIF, annotations and the baseline are for CI ([docs/ci.md](docs/ci.md)). Exit status 0 clean, 1 a finding at or above `--fail-on` (default `error`; with `--baseline`, a new one), 2 lint could not run |
 | `sous-chef audit [ROOT] [--format md\|json] [--output FILE] [--migrate-to R]` | Writes one findings report for a whole build repository: every layer under ROOT (default: the working directory), enabled or not, with git facts, releases, layer structure, lint findings of every layer and parse problems (`--migrate-to`: plus section 7, the migration report of the writable layers). Read-only; takes about as long as `lint --all` (15 s on the live workspace), progress on stderr. Exit status 0 when the report was written, 2 when it could not be |
 | `sous-chef diff LAYER FROM [TO] [--recipe PN] [--all] [--format text\|json] [--output FILE]` | The `diff` tool's whole table (or the whole diff as JSON) between two revisions of the layer's repository; `TO` defaults to the working tree. Read-only (no checkout, no fetch); under a second for every recipe of OE-core. Exit status 0 when the diff was produced, 2 when it could not be |
-| `sous-chef recipe NAME [--show VIEW] [--mc MC]`, `sous-chef var NAME [RECIPE] [--machine M] [--distro D] [--mc MC] [--flags]`, `sous-chef deps RECIPE [--kind KIND] [--depth N] [--mc MC]` | The `recipe`, `var` and `deps` tools from the shell |
-| `sous-chef compare RECIPE [NAME] [--machines A,B] [--distros A,B] [--mcs A,B]` | The `compare` tool from the shell; `-` as RECIPE is the global configuration |
-| `sous-chef image IMAGE [PACKAGE] [--changes [--from REV] [--to REV]]` | The `image` tool from the shell: an image's packages, why PACKAGE is in it, or what changed between builds |
-| `sous-chef impact --base REV [--to REV] [--layer L] [--machines A,B] [--format text\|json\|markdown]`, `sous-chef impact --edit layer:path=NEWFILE` | The `impact` tool from the shell: the final values a branch or an edit changes |
+| `sous-chef recipe NAME [--show VIEW]`, `sous-chef var NAME [RECIPE] [--machine M] [--flags]`, `sous-chef deps RECIPE [--kind KIND] [--depth N]`, `sous-chef overrides [RECIPE]` | A recipe, a variable, dependencies, the override chain |
+| `sous-chef compare RECIPE [NAME] [--machines A,B] [--distros A,B] [--mcs A,B]` | What differs between configurations; `-` as RECIPE is the global configuration |
+| `sous-chef search QUERY [--mode MODE] [--in-layer L]`, `sous-chef item LOC`, `sous-chef class NAME`, `sous-chef layers [--show VIEW]` | Find and read metadata; classes; layers |
+| `sous-chef scaffold KIND [NAME] [--in-layer L] [--option KEY=VALUE]... [--write]` | Creates a recipe, bbappend, layer, class or `.inc` split, or with `where` says where a change belongs; shows the files only, unless `--write`. The options are those of the `scaffold` tool; a list or a map is given as JSON |
+| `sous-chef image IMAGE [PACKAGE] [--show changes [--from REV] [--to REV]]`, `sous-chef pkgdata [PATH] [--package P] [--recipe PN]` | From a build: an image's packages, why PACKAGE is in it, what changed between builds; who ships a file, a package's facts |
+| `sous-chef log [RECIPE] [TASK]`, `sous-chef sigs RECIPE TASK`, `sous-chef slice HANDLE`, `sous-chef status` | A failed task's first error; why a task ran again; more of a stored output; what sous-chef found |
+| `sous-chef impact --base REV [--to REV] [--in-layer L] [--machines A,B] [--format text\|json\|markdown]`, `sous-chef impact --edit layer:path=NEWFILE` | The `impact` tool from the shell: the final values a branch or an edit changes |
 | `sous-chef hook` | Claude Code hook: reads one event on stdin, writes nothing or one response object; always exits 0 |
 
 Global flags: `--build-dir DIR`, `--config FILE`, `--layer DIR` (repeatable).
 
-The lookup commands (`recipe`, `var`, `deps`, `compare`, `image`) print the whole answer unless
-`--budget TOKENS` is given, and take `--format json`. Exit status 0 when answered, 2 when
-not (an unknown recipe or machine).
+Each command but `serve`, `index`, `lint`, `audit`, `diff`, `impact` and `hook` is the MCP tool of the
+same name: its arguments are the options (`--help`), documented in
+[docs/mcp-tools.md](docs/mcp-tools.md). On a command line the `layer` argument is `--in-layer` and
+`version` is `--recipe-version`. They print the whole answer unless `--budget TOKENS` is given.
+Exit status 0 when answered, 2 when not (an unknown recipe or machine).
+
+On a terminal the answer is laid out in aligned columns, with colour unless `NO_COLOR` is set. Into a
+pipe or a file goes tab-separated text with a header row; `--format table`, `text` or `json` chooses.
+(`bitbake` is the one tool without a command: its jobs live as long as the server. Run
+BitBake itself.)
+
+Completion of commands, options and the names in your workspace (recipes, variables, machines,
+distros, classes, layers), in `~/.bashrc`, `~/.zshrc` or fish's `config.fish`:
+
+```sh
+source <(COMPLETE=bash sous-chef)      # bash
+source <(COMPLETE=zsh sous-chef)       # zsh
+COMPLETE=fish sous-chef | source       # fish
+```
+
+The names are those of the index as the last command left it.
 
 ### Migrating a layer
 

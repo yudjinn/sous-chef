@@ -1262,7 +1262,8 @@ pub struct ImpactCliArgs {
     #[arg(long, value_name = "REV", requires = "base")]
     pub to: Option<String>,
     /// The layer to compare (default: the writable ones).
-    #[arg(long, requires = "base")]
+    // Not `--layer`: that is the global option for an extra layer directory.
+    #[arg(long = "in-layer", value_name = "LAYER", requires = "base")]
     pub layer: Option<String>,
     /// Try a file with the contents of another instead: layer:path=NEWFILE.
     #[arg(long, value_name = "FILE=NEWFILE", conflicts_with = "base")]
@@ -1275,8 +1276,9 @@ pub struct ImpactCliArgs {
     /// Evaluate at most this many of the recipes the change reaches.
     #[arg(long, default_value_t = 1000)]
     pub max_recipes: usize,
-    #[arg(long, value_enum, default_value_t = ImpactFormat::Text)]
-    pub format: ImpactFormat,
+    /// Default: text, laid out when stdout is a terminal.
+    #[arg(long, value_enum)]
+    pub format: Option<ImpactFormat>,
 }
 
 pub fn cli(cfg: &crate::config::Config, a: &ImpactCliArgs) -> Result<String> {
@@ -1308,7 +1310,7 @@ pub fn cli(cfg: &crate::config::Config, a: &ImpactCliArgs) -> Result<String> {
     })?;
     index.refresh(&ctx.workspace)?;
     let found = compute(&ctx, &index, &args, a.max_recipes)?;
-    Ok(match a.format {
+    Ok(match a.format.unwrap_or_default() {
         ImpactFormat::Text => found.table().render_as(Format::Text, render::WHOLE),
         ImpactFormat::Json => found.table().render_as(Format::Json, render::WHOLE),
         ImpactFormat::Markdown => found.markdown(),
