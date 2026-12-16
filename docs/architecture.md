@@ -60,6 +60,8 @@ src/
     pkgdata.rs         package data reader (x4, `pkgdata`)
     kmeta.rs           kernel feature files and fragments as `scc` expands them (`kconfig`)
     kconfig.rs         Kconfig files: what an option depends on, why it was not set (`kconfig`)
+    devicetree.rs      the files of device tree sources, for `timber-core` (`devicetree`)
+    patches.rs         which lines of a file a patch wrote (`devicetree`)
   handles.rs           handle store, digest, slice
   render.rs            Table, budget, pointer formatting
   lint/

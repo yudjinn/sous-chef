@@ -356,6 +356,11 @@ mod tests {
                 "note: the configuration is x; --show unmet lists the rest (sous-chef recipe NAME --show outline lists them)",
             ),
             (
+                "devicetree",
+                "note: tree=<tree> lists the files; node=<node> shows a node",
+                "note: --tree <tree> lists the files; sous-chef devicetree <node> shows a node",
+            ),
+            (
                 "compare",
                 "note: name=<variable> shows every one; omit recipe to list them",
                 "note: sous-chef compare RECIPE <variable> shows every one; give - as RECIPE to list them",

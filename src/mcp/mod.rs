@@ -671,6 +671,11 @@ pub static TOOLS: &[ToolEntry] = &[
         Deferred,
         "Kernel configuration: the fragments merged and their order, what sets a CONFIG_ option, why it is not in .config."
     ),
+    tool!(
+        devicetree,
+        Deferred,
+        "Device trees a machine builds, the files of one, and what sets a node: each statement with its layer file or patch."
+    ),
 ];
 
 /// Looks up a registry entry by tool name.

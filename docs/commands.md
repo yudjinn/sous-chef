@@ -20,6 +20,7 @@ left-out lines, and some columns and notes are dropped.
 | see what my change does before I build | [`impact`](#impact), [`diff`](#diff) |
 | create a recipe, bbappend, layer or class | [`scaffold`](#scaffold) |
 | configure the kernel | [`kconfig`](#kconfig) |
+| know what is in a device tree, and who set it | [`devicetree`](#devicetree) |
 | look into a finished build | [`image`](#image), [`pkgdata`](#pkgdata) |
 | know why a build failed, or ran again | [`log`](#log), [`sigs`](#sigs), [`slice`](#slice) |
 | see what sous-chef found, or run it as a server | [`status`](#status), [`index`](#index), [`serve`](#serve), [`hook`](#hook) |
@@ -31,8 +32,8 @@ left-out lines, and some columns and notes are dropped.
   [README](../README.md#configuration).
 - **Pointers.** `meta:recipes-support/curl/curl_8.19.0.bb:71` is layer, path in the layer, and line.
   `sous-chef item` prints those lines.
-- **Output.** A table on a terminal, tab-separated text in a pipe; `| head` and `| less` are fine. `--format table|text|json` chooses;
-  `audit`, `diff`, `impact` and `lint` have formats of their own, see each.
+- **Output.** A table on a terminal, tab-separated text in a pipe; `| head` and `| less` are fine.
+  `--format table|text|json` chooses; `audit`, `diff`, `impact` and `lint` have formats of their own, see each.
 - **Recipes** are given by name (`curl`), name and version (`curl_8.19.0`), or pointer. A variant has
   its own name (`curl-native`), a multiconfig its prefix (`mc:NAME:curl`).
 - **Uncertain values.** `final (uncertain)` means that the value depends on python sous-chef does not
@@ -365,6 +366,32 @@ _ONDEMAND                                  !(X86_INTEL_PSTATE && SMP)   intel.cf
 ...
 
 $ sous-chef kconfig --recipe busybox
+```
+
+### `devicetree`
+
+The device trees a machine builds. With `--tree`: the files it is made of. With a node (a path, a
+label, an alias, or part of a name or `compatible`): every statement that sets it, in the kernel, a
+patch or your layer, and which one counts. Needs the unpacked kernel (`bitbake -c patch
+virtual/kernel`).
+
+```console
+$ sous-chef devicetree --machine beaglebone-yocto
+ti/omap/am335x-boneblack.dtb
+  recipe: linux-yocto   source: kernel:arch/arm/boot/dts/ti/omap/am335x-boneblack.dts   from: kernel
+  loc: meta-yocto-bsp:conf/machine/beaglebone-yocto.conf:27
+...
+
+$ sous-chef devicetree uart0 --machine beaglebone-yocto
+status      property    value             set in                                                        from
+applied     compatible  "ti,am3352-uart"  kernel:arch/arm/boot/dts/ti/omap/am33xx-l4.dtsi:203           kernel
+overridden  status      "disabled"        kernel:arch/arm/boot/dts/ti/omap/am33xx-l4.dtsi:207           kernel
+applied     status      "okay"            kernel:arch/arm/boot/dts/ti/omap/am335x-bone-common.dtsi:195  kernel
+...
+used by: /chosen stdout-path, /aliases serial0
+
+$ sous-chef devicetree --tree am335x-boneblack --machine beaglebone-yocto
+$ sous-chef devicetree ti,tmp102
 ```
 
 ## After a build

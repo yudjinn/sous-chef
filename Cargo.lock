@@ -1054,6 +1054,7 @@ dependencies = [
  "tempfile",
  "terminal_size",
  "thiserror",
+ "timber-core",
  "tokio",
  "toml",
  "yaml-rust2",
@@ -1139,6 +1140,11 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "timber-core"
+version = "1.0.1"
+source = "git+https://github.com/yudjinn/timber?rev=5f797f8d1f71f471ad7ed15ae98ded04eca52dd5#5f797f8d1f71f471ad7ed15ae98ded04eca52dd5"
 
 [[package]]
 name = "tokio"

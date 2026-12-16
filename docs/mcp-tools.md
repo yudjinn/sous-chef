@@ -124,10 +124,10 @@ without per-value docs, `Option<T>` as `T`, no integer `format`/`minimum`, the s
 long form is this document and `sous-chef://help`, which is generated from the full schema
 and lists every enum value with its doc. Measured with `cargo test --test tools_budget --
 --nocapture`: `tools/list` was 31,539 bytes (about 7,900 tokens at 4 bytes a token) for the
-18 tools before x7 and 14,102 bytes (about 3,500 tokens) after; with `compare`, `image`
-and `impact`, three deferred tools added since, it is about 17,100 (a client with tool search loads none
-until it needs it); the test fails above
-18,000 bytes, above 800 bytes of server instructions, or above 3,000 bytes of the skill.
+18 tools before x7 and 14,102 bytes (about 3,500 tokens) after; with `compare`, `image`,
+`impact`, `kconfig` and `devicetree`, deferred tools added since, it is about 18,600 (a client with
+tool search loads none until it needs it); the test fails above
+19,000 bytes, above 800 bytes of server instructions, or above 3,000 bytes of the skill.
 In a Claude Code session the whole plugin (tools, instructions, skill entry) adds 3,694
 tokens with tool search on and 5,693 with it off, measured on 2026-11-18
 (docs/benchmark.md, "Plugin overhead after the definition cuts").
@@ -2194,6 +2194,53 @@ why: depends on PCI (PCI=n)
 Checked 2026-12-16 on a built `linux-yocto` 6.18 (Wrynose, qemux86-64): the 120 fragments are those
 of the build's `config.queue`, in its order, and the 115 unmet options of 1,055 are those
 `merge_config.sh` reported, with the same values. More in bitbake-semantics.md, "Kernel configuration".
+
+### `devicetree`
+The device trees a machine builds, the files one is made of, and every statement that sets a node.
+Never builds.
+
+| Arg | Type | Notes |
+|---|---|---|
+| `node` | string? | a path (`/soc/i2c@1000`), a label (`uart1` or `&uart1`), an alias (`serial0`), or part of a name, label or `compatible` |
+| `tree` | string? | `freescale/imx8mp-evk.dtb`; the directory and the extension may be left out |
+| `recipe` | string? | default: the kernel, and the recipe of `PREFERRED_PROVIDER_virtual/dtb` if it is set |
+| `machine` | string? | default: `MACHINE` |
+
+- Without `node` and `tree`: the trees of `KERNEL_DEVICETREE`, and those of a recipe with
+  `devicetree.bbclass` (`DT_FILES`, or every source in `DT_FILES_PATH`), with the source, where it comes
+  from, and the statement that lists it. A tree the kernel puts together from a board and overlays
+  (`<name>-dtbs` in its Makefile) shows all of them.
+- `tree`: the files it is made of, in the order they are read, with how many statements of each are in
+  the tree. A tree that is not built can be given too, if the kernel has its source.
+- `node`: every statement about each property: `applied`, `overridden` by a later one, or `deleted`, as it
+  is written (macros are not expanded). Then the node's path and labels, its children, what uses it,
+  and whether it or a node above it is disabled. If several nodes match a part of a name, they are
+  listed. Without `tree`, the first tree that has the node is shown and the others are named.
+
+`from` says who wrote the line: `SRC_URI <statement>` for a file of a layer, `patch <file>` for a line a
+patch of `SRC_URI` added, `kernel` for the kernel's own. Pointers `kernel:...` are in the unpacked
+source; a note says where it is.
+
+What it needs on disk: the unpacked kernel source (`bitbake -c patch virtual/kernel`). Without it only
+the layers' files are read, and a warning says so. A device tree file of `SRC_URI` is read in the
+layer, also where the source has an older copy; a patch the source does not have yet is named in a
+warning and its changes are not in the answer.
+
+Not covered: device trees of U-Boot or TF-A, overlays the bootloader applies, patches that come with
+the kernel's metadata repository (their lines count as `kernel`), and what a recipe's own functions
+change in a source.
+
+```
+status	property	value	set in	from
+overridden	status	"disabled"	kernel:arch/arm/boot/dts/ti/omap/am33xx-l4.dtsi:207	kernel
+overridden	status	"okay"	kernel:arch/arm/boot/dts/ti/omap/am335x-bone-common.dtsi:195	kernel
+applied	status	"disabled"	meta-dt:recipes-kernel/linux/linux-yocto/my-board.dts:16	SRC_URI meta-dt:recipes-kernel/linux/linux-yocto_%.bbappend:2
+node: /ocp/interconnect@44c00000/segment@200000/target-module@9000/serial@0, labels uart0
+used by: /chosen stdout-path, /aliases serial0
+note: its status is "disabled": no driver uses it
+```
+
+Checked 2026-12-16 with the kernel of Wrynose; see bitbake-semantics.md, "Device trees".
 
 ## MCP resources
 

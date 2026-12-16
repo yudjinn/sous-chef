@@ -28,6 +28,11 @@ change tool arguments, output formats and configuration keys.
 - `kconfig` tool and command: the configuration fragments a kernel (or BusyBox, U-Boot) merges, in
   order; what sets a `CONFIG_` option; which options are not in the built `.config` as asked, and
   why. Says so when a recipe merges no fragments, so that a `.cfg` in `SRC_URI` has no effect.
+- `devicetree` tool and command: the device trees a machine builds, the files one is made of, and
+  every statement that sets a node, with the layer file, the patch or the kernel line it is in.
+  Compiled by `timber-core`.
+- Comprehensions that use the name `d` for their own variable (`'ti/%s' % d for d in ...`, the
+  `KERNEL_DEVICETREE` of beaglebone-yocto) are evaluated.
 - docs/commands.md: every command with examples.
 - `layers` names the layers on disk that are not enabled.
 

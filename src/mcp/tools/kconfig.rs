@@ -32,7 +32,7 @@ use crate::mcp::Ctx;
 use crate::render::{self, Format, Table};
 use crate::workspace::Workspace;
 
-const KERNEL: &str = "virtual/kernel";
+pub(super) const KERNEL: &str = "virtual/kernel";
 
 /// Problems named before the rest are counted.
 const MAX_PROBLEMS: usize = 6;
@@ -124,7 +124,7 @@ fn option_name(s: &str) -> Result<String> {
 }
 
 /// The recipe `PREFERRED_PROVIDER_virtual/kernel` names for the machine.
-fn kernel_recipe(
+pub(super) fn kernel_recipe(
     index: &crate::index::Index,
     ws: &Workspace,
     machine: Option<&str>,

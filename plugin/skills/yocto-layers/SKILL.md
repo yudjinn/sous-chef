@@ -32,6 +32,7 @@ and override chain, and it sees layers that `.gitignore` hides from Grep and Glo
 | What is in an image, why, what changed (needs a build) | `image` |
 | What an edit or a branch changes in final values | `impact` |
 | Which kernel config fragments apply, what sets a `CONFIG_` option, why it is not in `.config` | `kconfig` |
+| Device trees built, what sets a node | `devicetree` |
 
 - Answers are pointers `layer:path:A-B`; expand the ones you need with `item`, whose text
   is usable as Edit `old_string`. `+N more` means the answer was cut: the note says how to

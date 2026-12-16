@@ -8,6 +8,7 @@ pub mod bitbake;
 pub mod class;
 pub mod compare;
 pub mod deps;
+pub mod devicetree;
 pub mod diff;
 pub mod image;
 pub mod impact;

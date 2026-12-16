@@ -18,6 +18,7 @@ schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
+timber-core = { git = "https://github.com/yudjinn/timber", rev = "5f797f8d1f71f471ad7ed15ae98ded04eca52dd5" }
 thiserror = "2.0.21"
 tempfile = "3.27.0"
 terminal_size = "0.4.4"

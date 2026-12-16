@@ -3923,3 +3923,29 @@ Checked 2026-12-16 against the real tools: for each of the 746 `.scc` files of `
 (`yocto-6.18`), `scc` and the tool give the same list (8,584 fragments in 742 of them; both refuse the
 other 4; `tests/kmeta_live.rs`). Not modelled: `as_module`, `# OVERRIDE:` expressions other than
 `$MODULE_OR_Y`; both are warned about.
+
+## Device trees
+
+What the `devicetree` tool relies on (OE-core Wrynose `1dc4b90`, linux-yocto 6.18).
+
+- **Of the kernel.** `kernel-devicetree.bbclass` runs `make <entry>` for each word of
+  `KERNEL_DEVICETREE`; an entry with `/dts/` in it is cut to its file name. The kernel builds
+  `arch/${ARCH}/boot/dts/<name>.dts` (`.dtso` for a `.dtbo`) with `cpp -nostdinc -undef -D__DTS__ -I
+  scripts/dtc/include-prefixes`, then `dtc`. `<name>-dtbs := base.dtb x.dtbo` in the Makefile next to it
+  makes `<name>.dtb` with `fdtoverlay`.
+- **Of other recipes.** `devicetree.bbclass` compiles `DT_FILES` of `DT_FILES_PATH`, or all `.dts` files and
+  overlays there, with the directories of `DT_INCLUDE`. The class puts those in a python `set`, so their
+  order is not fixed; the tool takes them as written. `PREFERRED_PROVIDER_virtual/dtb` names the recipe
+  whose trees go into a FIT image.
+- **Which file.** A `.dts`, `.dtsi`, `.dtso` or `.h` of `SRC_URI` is taken for the file of the same name in the
+  source: recipes copy it there with `subdir=` or in a function, which is not followed.
+- **Which patch.** The result of each hunk is looked up in the file; the lines it added are the patch's. If
+  no hunk is found, the patch is not in that source.
+- **Compiling** is done by `timber-core` (https://github.com/yudjinn/timber), which follows `cpp` and `dtc`.
+  sous-chef gives it only the files that the build's include directories hold.
+
+Checked 2026-12-16 against the real `cpp` and `dtc` 1.7.2: the same nodes, properties, values and order for
+all 3,588 device tree sources and overlays of the kernel (`tests/dts_live.rs`). Of the values shown for
+them, the 2,939,864 that can be compiled alone are those in the tree; 1,146,074 have names or references
+in them, and 10,369 are written by a macro and shown compiled
+(`mcp::tools::devicetree::tests::values_shown_are_those_compiled`).

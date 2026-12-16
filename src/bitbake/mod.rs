@@ -5,15 +5,18 @@
 //! `logs` (T5.6) locates and digests task logs. Read-only views of what a build left
 //! behind, none of which builds anything: `cve` (OE-core's CVE metadata rules and its JSON
 //! reports), `sigs` (digest of `bitbake-diffsigs`), `pkgdata` (the pkgdata directory), `kmeta` and
-//! `kconfig` (kernel feature descriptions, fragments and Kconfig files).
+//! `kconfig` (kernel feature descriptions, fragments and Kconfig files), `devicetree` (the files
+//! of device tree sources) and `patches` (what a patch wrote).
 
 pub mod cve;
+pub mod devicetree;
 pub mod env;
 pub mod envdump;
 pub mod jobs;
 pub mod kconfig;
 pub mod kmeta;
 pub mod logs;
+pub mod patches;
 pub mod pkgdata;
 pub mod sigs;
 
