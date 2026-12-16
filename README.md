@@ -431,6 +431,8 @@ workspace").
 
 ### Commands
 
+[docs/commands.md](docs/commands.md) describes each command with examples.
+
 | Command | What it does |
 |---|---|
 | `sous-chef serve` | Serves MCP over stdio |
@@ -765,6 +767,7 @@ files `recipe show=tree` lists, or a task log under `${T}`).
 | Document | What it holds |
 |---|---|
 | [docs/overview.md](docs/overview.md) | The problem, the decisions, non-goals, glossary |
+| [docs/commands.md](docs/commands.md) | Every command, with examples |
 | [docs/mcp-tools.md](docs/mcp-tools.md) | Every tool: arguments, output, examples |
 | [docs/lint-rules.md](docs/lint-rules.md) | Every lint rule, and what lint reports on the fixture and live workspaces |
 | [docs/ci.md](docs/ci.md) | `sous-chef lint` in CI: SARIF, annotations, the baseline, exit codes |

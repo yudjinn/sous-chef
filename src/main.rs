@@ -270,3 +270,63 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::command_line;
+
+    const COMMANDS_MD: &str = include_str!("../docs/commands.md");
+
+    /// The words of a shell line: blanks separate, single quotes keep, ` #` starts a comment.
+    fn words(line: &str) -> Vec<String> {
+        let mut out = vec![String::new()];
+        let mut quoted = false;
+        for c in line.chars() {
+            match c {
+                '\'' => quoted = !quoted,
+                ' ' if !quoted => out.push(String::new()),
+                '#' if !quoted && out.last().is_some_and(String::is_empty) => break,
+                c => out.last_mut().unwrap().push(c),
+            }
+        }
+        out.retain(|w| !w.is_empty());
+        out
+    }
+
+    #[test]
+    fn every_command_is_described_and_no_other() {
+        let mut documented: Vec<&str> = COMMANDS_MD
+            .lines()
+            .filter_map(|l| l.strip_prefix("### `")?.strip_suffix('`'))
+            .collect();
+        documented.sort_unstable();
+        let cmd = command_line();
+        let mut commands: Vec<&str> = cmd
+            .get_subcommands()
+            .filter(|c| !c.is_hide_set())
+            .map(|c| c.get_name())
+            .collect();
+        commands.sort_unstable();
+        assert_eq!(documented, commands);
+    }
+
+    #[test]
+    fn the_examples_are_accepted() {
+        let mut n = 0;
+        for line in COMMANDS_MD.lines() {
+            let Some(line) = line
+                .strip_prefix("$ ")
+                .filter(|l| l.starts_with("sous-chef "))
+            else {
+                continue;
+            };
+            n += 1;
+            if let Err(e) = command_line().try_get_matches_from(words(line)) {
+                panic!("{line}\n{e}");
+            }
+        }
+        assert!(n > 40, "{n} examples");
+    }
+}

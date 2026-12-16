@@ -28,6 +28,7 @@ change tool arguments, output formats and configuration keys.
 - `kconfig` tool and command: the configuration fragments a kernel (or BusyBox, U-Boot) merges, in
   order; what sets a `CONFIG_` option; which options are not in the built `.config` as asked, and
   why. Says so when a recipe merges no fragments, so that a `.cfg` in `SRC_URI` has no effect.
+- docs/commands.md: every command with examples.
 - `layers` names the layers on disk that are not enabled.
 
 ### Changed
