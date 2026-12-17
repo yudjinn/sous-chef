@@ -176,7 +176,7 @@ fn deferred_inherit_with_python_text_is_still_refused() {
         append_to(
             root,
             "meta-core/classes/base.bbclass",
-            "OTHER_CLASSES = \"${@os.path.join('toolchain', 'clang')}\"\ninherit_defer ${OTHER_CLASSES}\n",
+            "OTHER_CLASSES = \"${@bb.utils.which('toolchain', 'clang')}\"\ninherit_defer ${OTHER_CLASSES}\n",
         );
     });
     let ds = eval(&fx, Some("hello"));
@@ -470,7 +470,7 @@ async fn var_final(f: &ToolFx, name: &str) -> String {
     .await
     .unwrap();
     out.lines()
-        .find(|l| l.starts_with("final:"))
+        .find(|l| l.starts_with("final:") || l.starts_with("final (uncertain):"))
         .unwrap_or_else(|| panic!("no final line: {out}"))
         .to_string()
 }

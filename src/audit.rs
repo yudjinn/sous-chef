@@ -28,7 +28,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -2935,7 +2934,7 @@ pub struct AuditCliArgs {
 }
 
 fn progress_to_stderr(msg: &str) {
-    eprintln!("sous-chef audit: {msg}");
+    crate::say!("sous-chef audit: {msg}");
 }
 
 /// Runs `sous-chef audit`: discovers the workspace from `cfg` (whose `work_dir` is the
@@ -2971,10 +2970,7 @@ pub fn cli(cfg: &Config, args: &AuditCliArgs) -> Result<i32> {
             fs::write(path, format!("{text}\n"))?;
         }
         None => {
-            let mut stdout = std::io::stdout().lock();
-            stdout.write_all(text.as_bytes())?;
-            stdout.write_all(b"\n")?;
-            stdout.flush()?;
+            crate::query_cli::print(&format!("{text}\n"))?;
         }
     }
     progress_to_stderr(&format!(

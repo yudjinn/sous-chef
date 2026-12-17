@@ -70,6 +70,11 @@ pub trait Source {
         ))
     }
 
+    /// The definition of the class function `name` in force ([`super::pydef`]).
+    fn class_def(&self, name: &str) -> Result<super::pydef::PyDef, Stop> {
+        Err(Stop::Unsupported(format!("the name `{name}`")))
+    }
+
     /// `bb.data.inherits_class(klass, d)`; `None` when not certain.
     fn inherits_class(&self, _klass: &str) -> Option<bool> {
         None
@@ -486,6 +491,10 @@ impl pyexpr::Env for ExpEnv<'_, '_> {
 
     fn class_fn(&mut self, f: ClassFn) -> Result<(), Stop> {
         self.src.class_fn(f).map_err(Stop::Unsupported)
+    }
+
+    fn class_def(&mut self, name: &str) -> Result<super::pydef::PyDef, Stop> {
+        self.src.class_def(name)
     }
 
     fn host(&mut self, read: pyexpr::HostRead) -> Result<String, Stop> {

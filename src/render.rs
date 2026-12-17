@@ -27,6 +27,10 @@ pub const DEFAULT_BUDGET_TOKENS: usize = 600;
 /// Maximum length of a snippet, in characters.
 pub const SNIPPET_MAX_CHARS: usize = 120;
 
+/// The `budget_tokens` that means no budget: the command line's default, where the reader is
+/// a terminal or a script. Values are then not cut into handles either.
+pub const WHOLE: usize = usize::MAX;
+
 /// How many files `freshness_line` names before summarising the rest.
 pub const FRESHNESS_MAX_FILES: usize = 5;
 

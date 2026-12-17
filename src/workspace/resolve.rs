@@ -138,7 +138,7 @@ impl Resolver {
     /// and it must be a file.
     fn first<I: IntoIterator<Item = PathBuf>>(&self, ws: &Workspace, cands: I) -> Option<PathBuf> {
         for c in cands {
-            let c = normalize(&c);
+            let c = ws.real_path(&c);
             match self.probe(ws, &c) {
                 Some(true) => return Some(c),
                 Some(false) => return None,
@@ -156,6 +156,10 @@ impl Resolver {
         }
         let p = Path::new(rel);
         if p.is_absolute() {
+            // The including file itself, by the path its values have.
+            if Path::new(rel) == ws.written_path(from) {
+                return None;
+            }
             return self.first(ws, [p.to_path_buf()]);
         }
         let dir = from.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -173,7 +177,7 @@ impl Resolver {
         }
         self.bbpath
             .iter()
-            .map(|e| normalize(&e.join(rel)))
+            .map(|e| ws.real_path(&e.join(rel)))
             .filter(|c| self.probe(ws, c) == Some(true))
             .collect()
     }
@@ -202,7 +206,7 @@ impl Resolver {
                 ClassPath::Rel(rel) => self.bbpath.iter().map(|e| e.join(&rel)).collect(),
             };
             for c in cands {
-                let c = normalize(&c);
+                let c = ws.real_path(&c);
                 if self.probe(ws, &c) == Some(true) && !out.contains(&c) {
                     out.push(c);
                 }
@@ -481,15 +485,15 @@ pub fn collect(ws: &Workspace) -> Collection {
 }
 
 /// [`collect`], then `BBMASK` (`cooker.py` `collect_bbfiles`: the combined regex is
-/// `re.search`ed in each path the globs gave; a match is dropped). The paths searched are the
-/// workspace's (canonical layer roots), not the `BBLAYERS` spelling BitBake globs with.
+/// `re.search`ed in each path the globs gave; a match is dropped). The paths searched have the
+/// layer root as `BBLAYERS` writes it ([`Workspace::written_path`]), as BitBake's globs do.
 pub fn collect_masked(ws: &Workspace, mask: Option<&regex::Regex>) -> Collection {
     let mut c = collect_unmasked(ws);
     if let Some(re) = mask {
         let (masked, kept): (Vec<PathBuf>, Vec<PathBuf>) = c
             .files
             .into_iter()
-            .partition(|p| re.is_match(&p.to_string_lossy()));
+            .partition(|p| re.is_match(&ws.written_path(p).to_string_lossy()));
         c.files = kept;
         for p in &masked {
             c.via_dynamic.remove(p);

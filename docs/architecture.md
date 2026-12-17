@@ -17,6 +17,11 @@ src/
   release.rs           Release, Feature, release detection
   gitcmd.rs            the one way sous-chef runs git (read-only, argv only, timeouts)
   audit.rs             workspace audit report (T8.6)
+  query_cli.rs         the MCP tools as commands, generated from the tool registry
+  hints.rs             tool calls in notes and errors (`scaffold kind=...`) as shell commands
+  term.rs              laying a tool's text out for a terminal
+  complete.rs          shell completion from the index
+  shadow.rs            a changed copy of the workspace, evaluated like the real one (`impact`)
   diff.rs              release diff (T8.4)
   parse/
     mod.rs             pub fn parse(src) -> ParsedFile
@@ -41,6 +46,7 @@ src/
     overrides.rs       finalisation
     replay.rs          file order
     providers.rs       PROVIDES / PREFERRED_PROVIDER / PREFERRED_VERSION selection
+    supply.rs          what all recipes provide and need, for names nothing provides (`impact`)
     overlay.rs         files replaced in memory for one evaluation (the .inc split)
     license.rs         OE-core license expressions, for the INCOMPATIBLE_LICENSE note
   bitbake/
@@ -52,6 +58,10 @@ src/
     cve.rs             OE-core CVE rules and CVE check JSON (x4, `recipe show=cve`)
     sigs.rs            digest of `bitbake-diffsigs` (x4, `sigs`)
     pkgdata.rs         package data reader (x4, `pkgdata`)
+    kmeta.rs           kernel feature files and fragments as `scc` expands them (`kconfig`)
+    kconfig.rs         Kconfig files: what an option depends on, why it was not set (`kconfig`)
+    devicetree.rs      the files of device tree sources, for `timber-core` (`devicetree`)
+    patches.rs         which lines of a file a patch wrote (`devicetree`)
   handles.rs           handle store, digest, slice
   render.rs            Table, budget, pointer formatting
   lint/
@@ -1407,7 +1417,7 @@ refused one stays and sets `unevaluated_python` as before. `DataStore::python_lo
 (`overrides::PythonLog`: the value's own expressions and, when it consulted an override,
 those of `OVERRIDES`) feeds one note line in `var`, `overrides` and `deps`
 (`var::python_eval_notes`); since x7 the evaluated `recipe` views' note says "only
-allowlisted python helpers evaluated" instead of "python not run". There is no switch in
+simple python evaluated" instead of "python not run". There is no switch in
 `sous-chef.toml`: an evaluated value is exact by construction (`tests/pyexpr_oracle.rs`
 checks it against the real helpers). Anonymous python is still never run.
 
@@ -1536,6 +1546,13 @@ texts are constants in `classfn.rs`, each with its source; bitbake-semantics.md,
 functions evaluated statically", has the table (file, releases, semantics, why pure). Also
 new in the subset: slices `x[a:b]` of lists and strings, and
 `oe.utils.class_filter_features` (`Func::OeClassFilterFeatures`).
+
+**Class functions interpreted (`eval/pydef.rs`).** `PyDef::parse(name, text)` reads a `def` into
+statements over `pyexpr::Node`; `PyDef::call` runs it in a `Frame`, an `Env` with the local names
+over the caller's `Env`. `Env::class_def(name)` gives the definition: `DataStore::class_function`
+reads its text from `ReplayNotes::def_texts` (the file and lines of the last `def` the replay
+executed, or the overlay's text), so the layers' own version is what runs. A name of `classfn`
+whose text is not the verified one goes the same way.
 
 **Class-extension read filters (`eval/variant.rs`).** `VarFilter { Native { pn, bpn, regex,
 selfref }, Suffix { extname, prefixes }, SuffixDeps { extname, prefixes } }` (`apply`,

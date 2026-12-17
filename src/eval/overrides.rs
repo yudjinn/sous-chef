@@ -209,6 +209,10 @@ impl Source for Eval<'_> {
         self.ds.class_fn_defined(f)
     }
 
+    fn class_def(&self, name: &str) -> Result<super::pydef::PyDef, super::pyexpr::Stop> {
+        self.ds.class_function(name)
+    }
+
     fn inherits_class(&self, klass: &str) -> Option<bool> {
         self.ds.inherits_class_certain(klass)
     }
@@ -864,6 +868,23 @@ impl DataStore {
         let mut seen = HashSet::new();
         ev.causes(name, &mut Vec::new(), &mut seen, &mut out);
         out
+    }
+
+    /// Why a variable without a value here may have one in BitBake; `None` when it is
+    /// certainly unset, as far as the replay knows.
+    pub fn unset_doubt(&self, name: &str) -> Option<String> {
+        let ovr = self.override_state();
+        let ev = Eval {
+            ds: self,
+            ovr: &ovr,
+        };
+        ev.unset_doubt(name, &mut Expander::new()).or_else(|| {
+            self.notes
+                .ref_effects
+                .iter()
+                .any(|e| ev.effect_reaches(e, name))
+                .then(|| "a file sous-chef did not read may set it".to_string())
+        })
     }
 
     /// [`DataStore::python_log`] for a text expanded against the store.

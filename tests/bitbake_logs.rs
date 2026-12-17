@@ -49,6 +49,7 @@ fn recorded_ws() -> Workspace {
     let layer = |name: &str| Layer {
         name: name.to_string(),
         root: PathBuf::from(format!("{PREFIX}/{name}")),
+        written: PathBuf::from(format!("{PREFIX}/{name}")),
         collections: vec![name.to_string()],
         priority: 5,
         compat: Vec::new(),

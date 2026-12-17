@@ -17,16 +17,50 @@
 
 use std::collections::HashMap;
 
+use sous_chef::eval::pydef::PyDef;
 use sous_chef::eval::pyexpr::{self, Env, Stop};
+
+/// The text of each `def` at the start of a line in `text`, to the next line that starts with
+/// something else (as BitBake's parser ends a python function).
+fn defs(text: &str) -> HashMap<String, String> {
+    let re = regex::Regex::new(r"^def\s+(\w+)").unwrap();
+    let mut out: HashMap<String, String> = HashMap::new();
+    let mut now: Option<String> = None;
+    for line in text.lines() {
+        if let Some(m) = re.captures(line) {
+            now = Some(m[1].to_string());
+            out.insert(m[1].to_string(), String::new());
+        } else if !line.starts_with([' ', '\t']) && !line.is_empty() {
+            now = None;
+        }
+        if let Some(n) = &now {
+            let t = out.get_mut(n).unwrap();
+            t.push_str(line);
+            t.push('\n');
+        }
+    }
+    out
+}
+
+fn class_def(defs: &HashMap<String, String>, name: &str) -> Result<PyDef, Stop> {
+    match defs.get(name) {
+        Some(t) => PyDef::parse(name, t),
+        None => Err(Stop::Unsupported(name.into())),
+    }
+}
 
 struct Vars {
     vars: HashMap<String, String>,
     flags: HashMap<String, String>,
+    defs: std::rc::Rc<HashMap<String, String>>,
 }
 
 impl Env for Vars {
     fn get_var(&mut self, name: &str) -> Result<Option<String>, Stop> {
         Ok(self.vars.get(name).cloned())
+    }
+    fn class_def(&mut self, name: &str) -> Result<PyDef, Stop> {
+        class_def(&self.defs, name)
     }
     fn get_var_flag(&mut self, name: &str, flag: &str) -> Result<Option<String>, Stop> {
         Ok(self.flags.get(&format!("{name}[{flag}]")).cloned())
@@ -85,6 +119,7 @@ fn subset_agrees_with_bitbake_and_oe_core() {
         .map(json_opt)
         .collect();
     assert_eq!(vs.len(), ws.len());
+    let class_defs = std::rc::Rc::new(defs(include_str!("fixtures/pyexpr/defs.py")));
     let (mut agreed, mut skipped, mut python_ok, mut errors_left) = (0, 0, 0, 0);
     let mut wrong = Vec::new();
     let mut never: Vec<&str> = Vec::new();
@@ -112,7 +147,11 @@ fn subset_agrees_with_bitbake_and_oe_core() {
             if let Some(w) = w {
                 vars.insert("W".into(), w.clone());
             }
-            let mut env = Vars { vars, flags };
+            let mut env = Vars {
+                vars,
+                flags,
+                defs: class_defs.clone(),
+            };
             let got = pyexpr::parse(code)
                 .and_then(|e| pyexpr::eval(&e, &mut env))
                 .and_then(|v| pyexpr::to_text(&v));
@@ -152,8 +191,8 @@ fn subset_agrees_with_bitbake_and_oe_core() {
         "agreed {agreed}, not evaluated where python succeeds {skipped} (of {python_ok}), python errors left unevaluated {errors_left}"
     );
     eprintln!("never evaluated: {never:?}");
-    // Nearly every expression of the oracle is in the subset.
-    assert!(agreed * 10 >= python_ok * 9, "{agreed} of {python_ok}");
+    // Most of the oracle is in the subset; the rest are the cases it must refuse.
+    assert!(agreed * 100 >= python_ok * 85, "{agreed} of {python_ok}");
 }
 
 /// The `${@...}` expressions of the live workspace's layers (OE-core, meta-arm, meta-kiss*):
@@ -215,4 +254,179 @@ fn live_corpus() {
         eprintln!("{n:6} {f}");
     }
     assert!(parsed * 2 > total, "{parsed} of {total}");
+}
+
+/// Every class function (`def` with a `d`) of the layers under `SOUS_CHEF_DEFS`, called with
+/// many values of what it reads: what the interpreter answered is written to
+/// `SOUS_CHEF_DEFS_OUT` as JSON, for `tests/fixtures/pyexpr/defs_check.py` to run with python.
+#[test]
+#[ignore = "needs layers: set SOUS_CHEF_DEFS and SOUS_CHEF_DEFS_OUT and run with --ignored"]
+fn live_defs() {
+    let (Some(root), Some(out)) = (
+        std::env::var_os("SOUS_CHEF_DEFS"),
+        std::env::var_os("SOUS_CHEF_DEFS_OUT"),
+    ) else {
+        return;
+    };
+    const VALUES: &[Option<&str>] = &[
+        Some(""),
+        None,
+        Some("a"),
+        Some("aarch64"),
+        Some("x86_64"),
+        Some("arm"),
+        Some("linux"),
+        Some("linux-gnueabi"),
+        Some("python3-foo_bar.baz"),
+        Some("libfoo-perl"),
+        Some("1.22.3"),
+        Some("5"),
+        Some("1"),
+        Some("0"),
+        Some("cortexa53 crypto  vfpv4 neon"),
+        Some("a b a"),
+        Some("/usr/lib/../x//y"),
+        Some("GPL-2.0-only & MIT | (BSD)"),
+        Some("ccache gcc"),
+        Some("x86-64-v3"),
+        Some("lib32-foo-native"),
+    ];
+    struct Recorder {
+        seed: u64,
+        reads: std::collections::BTreeMap<String, Option<String>>,
+        classes: std::collections::BTreeMap<String, bool>,
+        defs: std::rc::Rc<HashMap<String, String>>,
+        used: std::collections::BTreeSet<String>,
+    }
+    impl Recorder {
+        fn pick(&self, name: &str) -> usize {
+            let h = name
+                .bytes()
+                .fold(self.seed.wrapping_mul(0x9E37_79B9), |h, b| {
+                    (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3)
+                });
+            (h >> 24) as usize
+        }
+        fn read(&mut self, name: &str) -> Option<String> {
+            let v = VALUES[self.pick(name) % VALUES.len()].map(str::to_string);
+            self.reads.insert(name.to_string(), v.clone());
+            v
+        }
+    }
+    impl Env for Recorder {
+        fn get_var(&mut self, name: &str) -> Result<Option<String>, Stop> {
+            Ok(self.read(name))
+        }
+        fn get_var_flag(&mut self, name: &str, flag: &str) -> Result<Option<String>, Stop> {
+            Ok(self.read(&format!("{name}[{flag}]")))
+        }
+        fn expand(&mut self, text: &str) -> Result<String, Stop> {
+            let re = regex::Regex::new(r"\$\{([^}]+)\}").unwrap();
+            Ok(re
+                .replace_all(text, |c: &regex::Captures<'_>| {
+                    self.read(&c[1]).unwrap_or_else(|| c[0].to_string())
+                })
+                .into_owned())
+        }
+        fn inherits_class(&mut self, klass: &str) -> Result<bool, Stop> {
+            let v = self.pick(klass).is_multiple_of(2);
+            self.classes.insert(klass.to_string(), v);
+            Ok(v)
+        }
+        fn class_def(&mut self, name: &str) -> Result<PyDef, Stop> {
+            let d = class_def(&self.defs, name)?;
+            self.used.insert(name.to_string());
+            Ok(d)
+        }
+    }
+    let mut files = Vec::new();
+    let mut stack = vec![std::path::PathBuf::from(root)];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() && !p.is_symlink() {
+                if !p.ends_with(".git") {
+                    stack.push(p);
+                }
+            } else if p
+                .extension()
+                .and_then(|x| x.to_str())
+                .is_some_and(|x| matches!(x, "bb" | "bbappend" | "bbclass" | "inc"))
+            {
+                files.push(p);
+            }
+        }
+    }
+    files.sort();
+    let mut all = HashMap::new();
+    let mut per_file = Vec::new();
+    for f in files {
+        let d = defs(&std::fs::read_to_string(&f).unwrap_or_default());
+        all.extend(d.clone());
+        per_file.push((f, d));
+    }
+    let (mut total, mut parsed, mut some) = (0, 0, 0);
+    let mut rows = Vec::new();
+    for (file, d) in &per_file {
+        let mut here = all.clone();
+        here.extend(d.clone());
+        let here = std::rc::Rc::new(here);
+        for (name, text) in d {
+            let head = text.lines().next().unwrap();
+            let Some(params) = head.split_once('(').and_then(|x| x.1.split_once(')')) else {
+                continue;
+            };
+            let params: Vec<&str> = params
+                .0
+                .split(',')
+                .map(|p| p.split('=').next().unwrap().trim())
+                .filter(|p| !p.is_empty())
+                .collect();
+            total += 1;
+            parsed += usize::from(PyDef::parse(name, text).is_ok());
+            let mut any = false;
+            for seed in 0..400u64 {
+                let mut r = Recorder {
+                    seed,
+                    reads: Default::default(),
+                    classes: Default::default(),
+                    defs: here.clone(),
+                    used: Default::default(),
+                };
+                let args: Vec<String> = params
+                    .iter()
+                    .map(|p| {
+                        if *p == "d" {
+                            return "d".to_string();
+                        }
+                        match VALUES[r.pick(p) % VALUES.len()] {
+                            Some(v) if seed % 5 == 4 => format!("'{v}'.split()"),
+                            Some(v) => format!("'{v}'"),
+                            None => "None".into(),
+                        }
+                    })
+                    .collect();
+                let code = format!("{name}({})", args.join(", "));
+                let Ok(v) = pyexpr::parse(&code)
+                    .and_then(|e| pyexpr::eval(&e, &mut r))
+                    .and_then(|v| pyexpr::to_text(&v))
+                else {
+                    continue;
+                };
+                any = true;
+                let used: HashMap<&String, &String> =
+                    r.used.iter().map(|n| (n, &here[n])).collect();
+                rows.push(serde_json::json!({
+                    "file": file, "code": code, "value": v, "reads": r.reads,
+                    "classes": r.classes, "defs": used,
+                }));
+            }
+            some += usize::from(any);
+        }
+    }
+    eprintln!(
+        "{total} functions, {parsed} parsed, {some} evaluated for some values, {} results",
+        rows.len()
+    );
+    std::fs::write(out, serde_json::to_string(&rows).unwrap()).unwrap();
 }

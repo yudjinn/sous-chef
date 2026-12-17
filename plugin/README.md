@@ -433,7 +433,8 @@ the debug build. `tests/hook_bash_grep.rs` runs it against the 150 ms budget.
 The handler itself (as logged in `hook.log`) takes 0 to 4 ms. On the 1784-file live
 workspace (OE-core, meta-arm and two product layers) the Grep, Read and Edit hooks took
 4.6, 3.5 and 9.2 ms of process wall time (docs/performance.md, "After the later rounds");
-meta-openembedded scale was not measured.
+with
+all of meta-openembedded added (4260 files, a faster machine) Read took 2 ms and Edit 7 ms.
 
 ## Not verified
 

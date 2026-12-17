@@ -375,12 +375,10 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
         .collect();
     let opaque: Vec<&eval::AnonPython> = live.iter().copied().filter(|a| a.opaque).collect();
     let naming = naming_functions(ds, &base);
-    for a in &opaque {
-        out.push(format!(
-            "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so any value, this one included, may differ",
-            a.loc
-        ));
-    }
+    out.extend(opaque_warning(
+        &opaque,
+        "any value, this one included, may differ",
+    ));
     for a in &naming {
         out.push(format!(
             "warning: anonymous python at {} changes {base}; it is not run, so the value shown is the one before it",
@@ -458,10 +456,42 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
     out
 }
 
+/// One warning for all the anonymous functions whose writes cannot be told from their text.
+pub fn opaque_warning(opaque: &[&eval::AnonPython], so: &str) -> Option<String> {
+    match opaque {
+        [] => None,
+        [a] => Some(format!(
+            "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so {so}",
+            a.loc
+        )),
+        _ => Some(format!(
+            "warning: {} anonymous python functions change variables through computed names or hand d to other code; they are not run, so {so}: {}",
+            opaque.len(),
+            opaque
+                .iter()
+                .map(|a| a.loc.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// `final` / `final[flag]`, marked when BitBake's value may be another: the value depends on
+/// python that was not evaluated or on an unresolved name.
+fn final_label(flag: Option<&str>, uncertain: bool) -> String {
+    let flag = flag.map(|f| format!("[{f}]")).unwrap_or_default();
+    let mark = if uncertain { " (uncertain)" } else { "" };
+    format!("final{flag}{mark}")
+}
+
+fn uncertain(v: &eval::Value) -> bool {
+    v.unevaluated_python || !v.unresolved.is_empty()
+}
+
 /// The anonymous functions [`replay_notes`] warns about by name for `base`: not opaque,
 /// not proved to return at once, and writing a name of `base` that is still in
 /// `python_vars` (not proved unwritten).
-fn naming_functions<'a>(ds: &'a DataStore, base: &str) -> Vec<&'a eval::AnonPython> {
+pub(super) fn naming_functions<'a>(ds: &'a DataStore, base: &str) -> Vec<&'a eval::AnonPython> {
     let notes = ds.replay();
     notes
         .anonymous
@@ -625,7 +655,7 @@ fn task_notes(ctx: &Ctx, ds: &DataStore, name: &str, added: &[Loc]) -> Vec<Strin
 
 // ---- rows ----
 
-fn split_flag(name: &str) -> Result<(String, Option<String>)> {
+pub(super) fn split_flag(name: &str) -> Result<(String, Option<String>)> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::Invalid {
@@ -758,12 +788,21 @@ fn final_line(
         ));
     }
     match ds.value(name) {
-        None => Ok(format!("final: {name} is not set")),
+        None => {
+            let doubt = ds.unset_doubt(name);
+            let label = final_label(None, doubt.is_some());
+            let why = doubt.map(|w| format!(" ({w})")).unwrap_or_default();
+            Ok(format!("{label}: {name} is not set{why}"))
+        }
         Some(v) => {
             if v.unevaluated_python {
                 *python += 1;
             }
-            let mut line = format!("final: {}", shown(ctx, &v.text, name, None, args)?);
+            let mut line = format!(
+                "{}: {}",
+                final_label(None, uncertain(&v)),
+                shown(ctx, &v.text, name, None, args)?
+            );
             line.push_str(&unresolved_note(ds, &v));
             Ok(line)
         }
@@ -785,7 +824,8 @@ fn flag_final(
                 *python += 1;
             }
             let mut line = format!(
-                "final[{flag}]: {}",
+                "{}: {}",
+                final_label(Some(flag), uncertain(&v)),
                 shown(ctx, &v.text, name, Some(flag), args)?
             );
             line.push_str(&unresolved_note(ds, &v));
@@ -840,9 +880,6 @@ pub fn unresolved_note(ds: &DataStore, v: &eval::Value) -> String {
 
 /// The value as shown: quoted, cut at [`MAX_FINAL_CHARS`] with the full text in a handle.
 fn shown(ctx: &Ctx, text: &str, name: &str, flag: Option<&str>, args: &Args) -> Result<String> {
-    if text.chars().count() <= MAX_FINAL_CHARS {
-        return Ok(format!("\"{text}\""));
-    }
     let mut command = format!("var {name}");
     if let Some(f) = flag {
         command.push_str(&format!("[{f}]"));
@@ -857,9 +894,22 @@ fn shown(ctx: &Ctx, text: &str, name: &str, flag: Option<&str>, args: &Args) -> 
             command.push_str(&format!(" {k}={v}"));
         }
     }
+    shown_value(
+        ctx,
+        text,
+        &command,
+        args.budget_tokens == Some(render::WHOLE),
+    )
+}
+
+/// [`shown`] for a value obtained by `command` (the handle's description); `full`: never cut.
+pub(super) fn shown_value(ctx: &Ctx, text: &str, command: &str, full: bool) -> Result<String> {
+    if full || text.chars().count() <= MAX_FINAL_CHARS {
+        return Ok(format!("\"{text}\""));
+    }
     let h = ctx
         .handles
-        .put(HandleKind::Value, &command, text.as_bytes())?;
+        .put(HandleKind::Value, command, text.as_bytes())?;
     Ok(format!(
         "\"{}",
         render::truncate_value(text, MAX_FINAL_CHARS, Some(&h.0))

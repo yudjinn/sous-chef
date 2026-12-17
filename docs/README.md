@@ -14,6 +14,7 @@ the contracts, the measurements and the project's history.
 | [overview.md](overview.md) | Goals, decisions, scope, non-goals | Everyone, once |
 | [architecture.md](architecture.md) | Module layout, crates, **shared contracts**, index schema, conventions | Everyone, before writing code |
 | [bitbake-semantics.md](bitbake-semantics.md) | The BitBake behaviour we must reproduce | Parser, workspace, evaluator, lint |
+| [commands.md](commands.md) | Every command of `sous-chef`, with examples | Anyone using it from a shell |
 | [mcp-tools.md](mcp-tools.md) | Every MCP tool: arguments and output | Anyone implementing a tool |
 | [lint-rules.md](lint-rules.md) | Rule catalogue with ids | Lint tasks |
 | [live-environment.md](live-environment.md) | The real Wrynose workspace (yocto-kiss, kas and bitbake-setup) sous-chef is checked against, the Scarthgap and Kirkstone parse-only workspaces, and how to use them | Anyone running the live tests |

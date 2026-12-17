@@ -52,9 +52,8 @@ pub enum Mode {
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct Args {
-    /// Default `find_path`.
-    #[serde(default)]
-    pub mode: Mode,
+    /// Default `find_path`; with only `package`, `package_info`; with only `recipe`, `list_pkgs`.
+    pub mode: Option<Mode>,
     /// For `find_path`: a target path or glob, e.g. `*/libssl.so*`.
     pub path: Option<String>,
     /// For `list_pkg_files`, `lookup_recipe`, `package_info`: a package name.
@@ -104,7 +103,14 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
         }
         Some(dir) => {
             let pd = PkgData::new(dir, &confine);
-            match args.mode {
+            let mode = args
+                .mode
+                .unwrap_or(match (&args.path, &args.package, &args.recipe) {
+                    (None, Some(_), _) => Mode::PackageInfo,
+                    (None, None, Some(_)) => Mode::ListPkgs,
+                    _ => Mode::FindPath,
+                });
+            match mode {
                 Mode::FindPath => find_path(ctx, &index, &pd, &args, &mut notes)?,
                 Mode::ListPkgFiles => list_pkg_files(ctx, &index, &pd, &args, &mut notes)?,
                 Mode::LookupRecipe => lookup_recipe(ctx, &index, &pd, &args, &mut notes)?,
@@ -126,7 +132,7 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
 /// `bitbake-getvar --value PKGDATA_DIR` when a build environment is available, else the
 /// first `<build>/tmp*/pkgdata/<MACHINE>` (or the only machine directory). A note says
 /// which. `None` when there is no package data.
-async fn locate(
+pub(super) async fn locate(
     ctx: &Ctx,
     machine: Option<String>,
     value: Option<crate::eval::Value>,
@@ -239,7 +245,7 @@ fn confined(ctx: &Ctx, p: &Path) -> Result<PathBuf> {
 }
 
 /// `layer:path` for a path in the workspace (`build:` for the build directory).
-fn shown(ctx: &Ctx, p: &Path) -> String {
+pub(super) fn shown(ctx: &Ctx, p: &Path) -> String {
     match ctx.workspace.loc_for(p, crate::types::LineSpan::line(1)) {
         Some(l) => format!("{}:{}", l.layer, l.path.display()),
         None => p.display().to_string(),

@@ -177,7 +177,7 @@ fn file_loc(r: &RecipeRow) -> String {
 
 /// The first applied assignment to `name` (or its variants) whose expanded value contains
 /// `word`.
-fn word_source(ds: &DataStore, name: &str, word: &str) -> Option<Loc> {
+pub(super) fn word_source(ds: &DataStore, name: &str, word: &str) -> Option<Loc> {
     ds.history(name)
         .into_iter()
         .filter(|(op, st)| *st == OpStatus::Applied && op.var.flag.is_none())
@@ -186,7 +186,7 @@ fn word_source(ds: &DataStore, name: &str, word: &str) -> Option<Loc> {
 }
 
 /// The last applied assignment to `name[flag]`.
-fn flag_source(ds: &DataStore, name: &str, flag: &str) -> Option<Loc> {
+pub(super) fn flag_source(ds: &DataStore, name: &str, flag: &str) -> Option<Loc> {
     ds.flag_history(name, flag)
         .into_iter()
         .rev()
@@ -194,37 +194,8 @@ fn flag_source(ds: &DataStore, name: &str, flag: &str) -> Option<Loc> {
         .map(|(op, _)| op.loc)
 }
 
-fn loc_str(l: Option<Loc>) -> String {
+pub(super) fn loc_str(l: Option<Loc>) -> String {
     l.map_or("-".into(), |l| l.to_string())
-}
-
-/// Dependency words with version constraints (`foo (>= 1.0)`) dropped. An unevaluated
-/// `${@...}` (or undefined `${VAR}`) is one word, kept whole (`parse::words`); the caller
-/// shows it as what it is and never resolves it.
-fn dep_words(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut depth = 0usize;
-    for w in words::words(text) {
-        if words::is_unevaluated(w) {
-            if depth == 0 {
-                out.push(w.to_string());
-            } else if w.ends_with(')') {
-                // `(>= ${PV})`
-                depth -= 1;
-            }
-            continue;
-        }
-        if w.starts_with('(') {
-            depth += 1;
-        }
-        if depth == 0 && !w.contains('(') && !w.contains(')') {
-            out.push(w.to_string());
-        }
-        if w.ends_with(')') && depth > 0 {
-            depth -= 1;
-        }
-    }
-    out
 }
 
 // ---- PACKAGECONFIG ----
@@ -516,7 +487,7 @@ fn build(
             .as_ref()
             .is_some_and(|v| !v.unevaluated_python && v.unresolved.is_empty());
         filter_seen |= filter.is_some();
-        let words = value.map(|v| dep_words(&v.text)).unwrap_or_default();
+        let words = value.map(|v| words::dep_words(&v.text)).unwrap_or_default();
         let word_filter = if filtered { None } else { filter.as_ref() };
         let label = filter
             .as_ref()
@@ -542,7 +513,7 @@ fn build(
         }
         let opts = pkg_options(&data).options;
         for o in opts.iter().filter(|o| o.selected) {
-            for w in dep_words(o.field(2)) {
+            for w in words::dep_words(o.field(2)) {
                 let (w, source) = match map_word(filter.as_ref(), &w) {
                     Mapped::Same => (w, format!("PACKAGECONFIG[{}]", o.name)),
                     Mapped::To(n) => {
@@ -867,7 +838,7 @@ fn runtime(ds: &DataStore) -> Table {
             if v.unevaluated_python {
                 python += 1;
             }
-            for w in dep_words(&v.text) {
+            for w in words::dep_words(&v.text) {
                 recommends |= relation == "recommends";
                 row(&mut t, "(every package)", var, relation, &w);
             }
@@ -880,7 +851,7 @@ fn runtime(ds: &DataStore) -> Table {
                 if v.unevaluated_python {
                     python += 1;
                 }
-                for w in dep_words(&v.text) {
+                for w in words::dep_words(&v.text) {
                     recommends |= relation == "recommends";
                     row(&mut t, pkg, &name, relation, &w);
                 }
@@ -892,7 +863,7 @@ fn runtime(ds: &DataStore) -> Table {
     for o in opts.iter().filter(|o| o.selected) {
         // Field 4 to RDEPENDS:${PN}, field 5 to RRECOMMENDS:${PN} (base.bbclass).
         for (field, relation) in [(3, "depends"), (4, "recommends")] {
-            for w in dep_words(o.field(field)) {
+            for w in words::dep_words(o.field(field)) {
                 pkgconfig = true;
                 recommends |= relation == "recommends";
                 t.row(&[

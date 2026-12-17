@@ -2,7 +2,7 @@ recipe	variable	class	cause
 curl	PN	equal	
 curl	PV	equal	
 curl	PR	equal	
-curl	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+curl	FILE	equal	
 curl	FILE_LAYERNAME	equal	
 curl	SRC_URI	equal	
 curl	DEPENDS	equal	
@@ -22,7 +22,7 @@ curl	PROVIDES	equal
 curl	EXTRA_OECONF	equal	
 curl	EXTRA_OECMAKE	unset	
 curl	CFLAGS	equal	
-curl	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+curl	FILESPATH	equal	
 curl	MACHINE	equal	
 curl	DISTRO	equal	
 curl	TMPDIR	equal	
@@ -43,7 +43,7 @@ curl	SUMMARY	equal
 sl	PN	equal	
 sl	PV	equal	
 sl	PR	equal	
-sl	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+sl	FILE	equal	
 sl	FILE_LAYERNAME	equal	
 sl	SRC_URI	equal	
 sl	DEPENDS	equal	
@@ -63,7 +63,7 @@ sl	PROVIDES	equal
 sl	EXTRA_OECONF	equal	
 sl	EXTRA_OECMAKE	unset	
 sl	CFLAGS	equal	
-sl	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+sl	FILESPATH	equal	
 sl	MACHINE	equal	
 sl	DISTRO	equal	
 sl	TMPDIR	equal	
@@ -76,7 +76,7 @@ sl	SUMMARY	equal
 linux-kiss	PN	equal	
 linux-kiss	PV	equal	
 linux-kiss	PR	equal	
-linux-kiss	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+linux-kiss	FILE	equal	
 linux-kiss	FILE_LAYERNAME	equal	
 linux-kiss	SRC_URI	equal	
 linux-kiss	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/kernel-uimage.bbclass:9-27 may write DEPENDS
@@ -96,17 +96,17 @@ linux-kiss	PROVIDES	equal
 linux-kiss	EXTRA_OECONF	equal	
 linux-kiss	EXTRA_OECMAKE	unset	
 linux-kiss	CFLAGS	equal	
-linux-kiss	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+linux-kiss	FILESPATH	equal	
 linux-kiss	MACHINE	equal	
 linux-kiss	DISTRO	equal	
 linux-kiss	TMPDIR	equal	
-linux-kiss	FILESEXTRAPATHS	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+linux-kiss	FILESEXTRAPATHS	equal	
 linux-kiss	LIC_FILES_CHKSUM	equal	
 linux-kiss	MAJOR_VER	equal	
 u-boot-kiss	PN	equal	
 u-boot-kiss	PV	equal	
 u-boot-kiss	PR	equal	
-u-boot-kiss	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+u-boot-kiss	FILE	equal	
 u-boot-kiss	FILE_LAYERNAME	equal	
 u-boot-kiss	SRC_URI	equal	
 u-boot-kiss	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/uboot-sign.bbclass:120-125 may write DEPENDS
@@ -126,7 +126,7 @@ u-boot-kiss	PROVIDES	equal
 u-boot-kiss	EXTRA_OECONF	equal	
 u-boot-kiss	EXTRA_OECMAKE	unset	
 u-boot-kiss	CFLAGS	equal	
-u-boot-kiss	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+u-boot-kiss	FILESPATH	equal	
 u-boot-kiss	MACHINE	equal	
 u-boot-kiss	DISTRO	equal	
 u-boot-kiss	TMPDIR	equal	
@@ -153,7 +153,7 @@ u-boot-kiss	UBOOT_LOCALVERSION	equal
 kiss-image	PN	equal	
 kiss-image	PV	equal	
 kiss-image	PR	equal	
-kiss-image	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+kiss-image	FILE	equal	
 kiss-image	FILE_LAYERNAME	equal	
 kiss-image	SRC_URI	equal	
 kiss-image	DEPENDS	flagged	unevaluated_python
@@ -173,7 +173,7 @@ kiss-image	PROVIDES	equal
 kiss-image	EXTRA_OECONF	equal	
 kiss-image	EXTRA_OECMAKE	unset	
 kiss-image	CFLAGS	equal	
-kiss-image	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+kiss-image	FILESPATH	equal	
 kiss-image	MACHINE	equal	
 kiss-image	DISTRO	equal	
 kiss-image	TMPDIR	equal	
@@ -183,7 +183,7 @@ kiss-image	SUMMARY	equal
 packagegroup-core-boot	PN	equal	
 packagegroup-core-boot	PV	equal	
 packagegroup-core-boot	PR	equal	
-packagegroup-core-boot	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+packagegroup-core-boot	FILE	equal	
 packagegroup-core-boot	FILE_LAYERNAME	equal	
 packagegroup-core-boot	SRC_URI	equal	
 packagegroup-core-boot	DEPENDS	equal	
@@ -203,7 +203,7 @@ packagegroup-core-boot	PROVIDES	equal
 packagegroup-core-boot	EXTRA_OECONF	equal	
 packagegroup-core-boot	EXTRA_OECMAKE	unset	
 packagegroup-core-boot	CFLAGS	equal	
-packagegroup-core-boot	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+packagegroup-core-boot	FILESPATH	equal	
 packagegroup-core-boot	MACHINE	equal	
 packagegroup-core-boot	DISTRO	equal	
 packagegroup-core-boot	TMPDIR	equal	
@@ -216,7 +216,7 @@ packagegroup-core-boot	SYSVINIT_SCRIPTS	equal
 zlib	PN	equal	
 zlib	PV	equal	
 zlib	PR	equal	
-zlib	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+zlib	FILE	equal	
 zlib	FILE_LAYERNAME	equal	
 zlib	SRC_URI	equal	
 zlib	DEPENDS	equal	
@@ -236,7 +236,7 @@ zlib	PROVIDES	equal
 zlib	EXTRA_OECONF	equal	
 zlib	EXTRA_OECMAKE	unset	
 zlib	CFLAGS	equal	
-zlib	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+zlib	FILESPATH	equal	
 zlib	MACHINE	equal	
 zlib	DISTRO	equal	
 zlib	TMPDIR	equal	
@@ -254,7 +254,7 @@ zlib	UPSTREAM_CHECK_URI	equal
 openssl	PN	equal	
 openssl	PV	equal	
 openssl	PR	equal	
-openssl	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+openssl	FILE	equal	
 openssl	FILE_LAYERNAME	equal	
 openssl	SRC_URI	equal	
 openssl	DEPENDS	equal	
@@ -274,7 +274,7 @@ openssl	PROVIDES	equal
 openssl	EXTRA_OECONF	equal	
 openssl	EXTRA_OECMAKE	unset	
 openssl	CFLAGS	equal	
-openssl	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+openssl	FILESPATH	equal	
 openssl	MACHINE	equal	
 openssl	DISTRO	equal	
 openssl	TMPDIR	equal	
@@ -306,7 +306,7 @@ openssl	SUMMARY	equal
 busybox	PN	equal	
 busybox	PV	equal	
 busybox	PR	equal	
-busybox	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+busybox	FILE	equal	
 busybox	FILE_LAYERNAME	equal	
 busybox	SRC_URI	equal	
 busybox	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/systemd.bbclass:20-27 may write DEPENDS
@@ -326,7 +326,7 @@ busybox	PROVIDES	equal
 busybox	EXTRA_OECONF	equal	
 busybox	EXTRA_OECMAKE	unset	
 busybox	CFLAGS	equal	
-busybox	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+busybox	FILESPATH	equal	
 busybox	MACHINE	equal	
 busybox	DISTRO	equal	
 busybox	TMPDIR	equal	
@@ -372,7 +372,7 @@ busybox	configmangle	flagged-literal-differs	unevaluated_python; bitbake python 
 dropbear	PN	equal	
 dropbear	PV	equal	
 dropbear	PR	equal	
-dropbear	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+dropbear	FILE	equal	
 dropbear	FILE_LAYERNAME	equal	
 dropbear	SRC_URI	equal	
 dropbear	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/systemd.bbclass:20-27 may write DEPENDS
@@ -392,7 +392,7 @@ dropbear	PROVIDES	equal
 dropbear	EXTRA_OECONF	equal	
 dropbear	EXTRA_OECMAKE	unset	
 dropbear	CFLAGS	equal	
-dropbear	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+dropbear	FILESPATH	equal	
 dropbear	MACHINE	equal	
 dropbear	DISTRO	equal	
 dropbear	TMPDIR	equal	
@@ -420,7 +420,7 @@ dropbear	SYSTEMD_SERVICE:dropbear	equal
 ncurses	PN	equal	
 ncurses	PV	equal	
 ncurses	PR	equal	
-ncurses	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+ncurses	FILE	equal	
 ncurses	FILE_LAYERNAME	equal	
 ncurses	SRC_URI	equal	
 ncurses	DEPENDS	equal	
@@ -440,7 +440,7 @@ ncurses	PROVIDES	equal
 ncurses	EXTRA_OECONF	equal	
 ncurses	EXTRA_OECMAKE	unset	
 ncurses	CFLAGS	equal	
-ncurses	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+ncurses	FILESPATH	equal	
 ncurses	MACHINE	equal	
 ncurses	DISTRO	equal	
 ncurses	TMPDIR	equal	
@@ -478,7 +478,7 @@ ncurses	base_libdir	equal
 dbus	PN	equal	
 dbus	PV	equal	
 dbus	PR	equal	
-dbus	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+dbus	FILE	equal	
 dbus	FILE_LAYERNAME	equal	
 dbus	SRC_URI	equal	
 dbus	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/systemd.bbclass:20-27 may write DEPENDS
@@ -498,7 +498,7 @@ dbus	PROVIDES	equal
 dbus	EXTRA_OECONF	equal	
 dbus	EXTRA_OECMAKE	unset	
 dbus	CFLAGS	equal	
-dbus	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+dbus	FILESPATH	equal	
 dbus	MACHINE	equal	
 dbus	DISTRO	equal	
 dbus	TMPDIR	equal	
@@ -525,7 +525,7 @@ dbus	USERADD_PARAM	unset
 systemd-boot	PN	equal	
 systemd-boot	PV	equal	
 systemd-boot	PR	equal	
-systemd-boot	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+systemd-boot	FILE	equal	
 systemd-boot	FILE_LAYERNAME	equal	
 systemd-boot	SRC_URI	equal	
 systemd-boot	DEPENDS	equal	
@@ -545,7 +545,7 @@ systemd-boot	PROVIDES	equal
 systemd-boot	EXTRA_OECONF	equal	
 systemd-boot	EXTRA_OECMAKE	unset	
 systemd-boot	CFLAGS	equal	
-systemd-boot	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+systemd-boot	FILESPATH	equal	
 systemd-boot	MACHINE	equal	
 systemd-boot	DISTRO	equal	
 systemd-boot	TMPDIR	equal	
@@ -554,7 +554,7 @@ systemd-boot	CVE_PRODUCT	equal
 systemd-boot	DESCRIPTION	equal	
 systemd-boot	EFI_LD	equal	
 systemd-boot	EXTRA_OEMESON	equal	
-systemd-boot	FILESEXTRAPATHS	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+systemd-boot	FILESEXTRAPATHS	equal	
 systemd-boot	HOMEPAGE	equal	
 systemd-boot	LDFLAGS	equal	
 systemd-boot	LIC_FILES_CHKSUM	equal	
@@ -569,7 +569,7 @@ systemd-boot	TUNE_CCARGS	equal
 util-linux	PN	equal	
 util-linux	PV	equal	
 util-linux	PR	equal	
-util-linux	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+util-linux	FILE	equal	
 util-linux	FILE_LAYERNAME	equal	
 util-linux	SRC_URI	equal	
 util-linux	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/systemd.bbclass:20-27 may write DEPENDS
@@ -589,7 +589,7 @@ util-linux	PROVIDES	equal
 util-linux	EXTRA_OECONF	equal	
 util-linux	EXTRA_OECMAKE	unset	
 util-linux	CFLAGS	equal	
-util-linux	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+util-linux	FILESPATH	equal	
 util-linux	MACHINE	equal	
 util-linux	DISTRO	equal	
 util-linux	TMPDIR	equal	
@@ -612,7 +612,7 @@ util-linux	FILES:util-linux-runuser	equal
 util-linux	FILES:util-linux-su	equal	
 util-linux	FILES:util-linux-lastlog2	equal	
 util-linux	FILES:util-linux-pylibmount	equal	
-util-linux	FILESEXTRAPATHS	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+util-linux	FILESEXTRAPATHS	equal	
 util-linux	HOMEPAGE	equal	
 util-linux	LIBCOMMON_LICENSES	equal	
 util-linux	LICENSE:util-linux-bash-completion	equal	
@@ -669,7 +669,7 @@ util-linux	UTIL_LINUX_LIBDIR	equal
 gmp-native	PN	equal	
 gmp-native	PV	equal	
 gmp-native	PR	equal	
-gmp-native	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+gmp-native	FILE	equal	
 gmp-native	FILE_LAYERNAME	gap:variant-layername	bitbake -e of a variant or of mc:<name>:<recipe> parses the virtual file name: FILE_LAYERNAME is None there, the layer's name in a build
 gmp-native	SRC_URI	equal	
 gmp-native	DEPENDS	equal	
@@ -689,7 +689,7 @@ gmp-native	PROVIDES	equal
 gmp-native	EXTRA_OECONF	equal	
 gmp-native	EXTRA_OECMAKE	unset	
 gmp-native	CFLAGS	equal	
-gmp-native	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+gmp-native	FILESPATH	equal	
 gmp-native	MACHINE	equal	
 gmp-native	DISTRO	equal	
 gmp-native	TMPDIR	equal	
@@ -707,7 +707,7 @@ gmp-native	SUMMARY	equal
 nativesdk-zlib	PN	equal	
 nativesdk-zlib	PV	equal	
 nativesdk-zlib	PR	equal	
-nativesdk-zlib	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+nativesdk-zlib	FILE	equal	
 nativesdk-zlib	FILE_LAYERNAME	gap:variant-layername	bitbake -e of a variant or of mc:<name>:<recipe> parses the virtual file name: FILE_LAYERNAME is None there, the layer's name in a build
 nativesdk-zlib	SRC_URI	equal	
 nativesdk-zlib	DEPENDS	equal	
@@ -727,7 +727,7 @@ nativesdk-zlib	PROVIDES	equal
 nativesdk-zlib	EXTRA_OECONF	equal	
 nativesdk-zlib	EXTRA_OECMAKE	unset	
 nativesdk-zlib	CFLAGS	equal	
-nativesdk-zlib	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+nativesdk-zlib	FILESPATH	equal	
 nativesdk-zlib	MACHINE	equal	
 nativesdk-zlib	DISTRO	equal	
 nativesdk-zlib	TMPDIR	equal	
@@ -745,7 +745,7 @@ nativesdk-zlib	UPSTREAM_CHECK_URI	equal
 quilt-native	PN	equal	
 quilt-native	PV	equal	
 quilt-native	PR	equal	
-quilt-native	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+quilt-native	FILE	equal	
 quilt-native	FILE_LAYERNAME	equal	
 quilt-native	SRC_URI	equal	
 quilt-native	DEPENDS	equal	
@@ -765,7 +765,7 @@ quilt-native	PROVIDES	equal
 quilt-native	EXTRA_OECONF	equal	
 quilt-native	EXTRA_OECMAKE	unset	
 quilt-native	CFLAGS	equal	
-quilt-native	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+quilt-native	FILESPATH	equal	
 quilt-native	MACHINE	equal	
 quilt-native	DISTRO	equal	
 quilt-native	TMPDIR	equal	
@@ -785,7 +785,7 @@ quilt-native	SUMMARY	equal
 expat	PN	equal	
 expat	PV	equal	
 expat	PR	equal	
-expat	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+expat	FILE	equal	
 expat	FILE_LAYERNAME	equal	
 expat	SRC_URI	equal	
 expat	DEPENDS	equal	
@@ -805,7 +805,7 @@ expat	PROVIDES	equal
 expat	EXTRA_OECONF	equal	
 expat	EXTRA_OECMAKE	equal	
 expat	CFLAGS	equal	
-expat	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+expat	FILESPATH	equal	
 expat	MACHINE	equal	
 expat	DISTRO	equal	
 expat	TMPDIR	equal	
@@ -823,7 +823,7 @@ expat	VERSION_TAG	equal
 glib-2.0	PN	equal	
 glib-2.0	PV	equal	
 glib-2.0	PR	equal	
-glib-2.0	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+glib-2.0	FILE	equal	
 glib-2.0	FILE_LAYERNAME	equal	
 glib-2.0	SRC_URI	equal	
 glib-2.0	DEPENDS	equal	
@@ -843,7 +843,7 @@ glib-2.0	PROVIDES	equal
 glib-2.0	EXTRA_OECONF	equal	
 glib-2.0	EXTRA_OECMAKE	unset	
 glib-2.0	CFLAGS	equal	
-glib-2.0	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+glib-2.0	FILESPATH	equal	
 glib-2.0	MACHINE	equal	
 glib-2.0	DISTRO	equal	
 glib-2.0	TMPDIR	equal	
@@ -878,7 +878,7 @@ glib-2.0	USE_NLS	equal
 base-files	PN	equal	
 base-files	PV	equal	
 base-files	PR	equal	
-base-files	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+base-files	FILE	equal	
 base-files	FILE_LAYERNAME	equal	
 base-files	SRC_URI	equal	
 base-files	DEPENDS	equal	
@@ -898,7 +898,7 @@ base-files	PROVIDES	equal
 base-files	EXTRA_OECONF	equal	
 base-files	EXTRA_OECMAKE	unset	
 base-files	CFLAGS	equal	
-base-files	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+base-files	FILESPATH	equal	
 base-files	MACHINE	equal	
 base-files	DISTRO	equal	
 base-files	TMPDIR	equal	
@@ -927,7 +927,7 @@ base-files	volatiles	equal
 python3	PN	equal	
 python3	PV	equal	
 python3	PR	equal	
-python3	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+python3	FILE	equal	
 python3	FILE_LAYERNAME	equal	
 python3	SRC_URI	equal	
 python3	DEPENDS	equal	
@@ -947,7 +947,7 @@ python3	PROVIDES	equal
 python3	EXTRA_OECONF	equal	
 python3	EXTRA_OECMAKE	unset	
 python3	CFLAGS	equal	
-python3	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+python3	FILESPATH	equal	
 python3	MACHINE	equal	
 python3	DISTRO	equal	
 python3	TMPDIR	equal	
@@ -992,7 +992,7 @@ python3	RRECOMMENDS:python3-crypt	equal
 python3	RRECOMMENDS:python3-ctypes	equal	
 python3	SECTION	equal	
 python3	SKIPPED_TESTS	equal	
-python3	SSTATE_HASHEQUIV_FILEMAP	flagged	unevaluated_python
+python3	SSTATE_HASHEQUIV_FILEMAP	equal	
 python3	SSTATE_SCAN_FILES	equal	
 python3	SUMMARY	equal	
 python3	SYSROOT_DIRS	equal	
@@ -1001,7 +1001,7 @@ python3	UPSTREAM_CHECK_REGEX	equal
 bash	PN	equal	
 bash	PV	equal	
 bash	PR	equal	
-bash	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+bash	FILE	equal	
 bash	FILE_LAYERNAME	equal	
 bash	SRC_URI	equal	
 bash	DEPENDS	equal	
@@ -1021,7 +1021,7 @@ bash	PROVIDES	equal
 bash	EXTRA_OECONF	equal	
 bash	EXTRA_OECMAKE	unset	
 bash	CFLAGS	equal	
-bash	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+bash	FILESPATH	equal	
 bash	MACHINE	equal	
 bash	DISTRO	equal	
 bash	TMPDIR	equal	
@@ -1045,7 +1045,7 @@ bash	SUMMARY	equal
 opencsd	PN	equal	
 opencsd	PV	equal	
 opencsd	PR	equal	
-opencsd	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+opencsd	FILE	equal	
 opencsd	FILE_LAYERNAME	equal	
 opencsd	SRC_URI	equal	
 opencsd	DEPENDS	equal	
@@ -1065,7 +1065,7 @@ opencsd	PROVIDES	equal
 opencsd	EXTRA_OECONF	equal	
 opencsd	EXTRA_OECMAKE	unset	
 opencsd	CFLAGS	equal	
-opencsd	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+opencsd	FILESPATH	equal	
 opencsd	MACHINE	equal	
 opencsd	DISTRO	equal	
 opencsd	TMPDIR	equal	
@@ -1079,7 +1079,7 @@ opencsd	SUMMARY	equal
 virtual/kernel	PN	equal	
 virtual/kernel	PV	equal	
 virtual/kernel	PR	equal	
-virtual/kernel	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/kernel	FILE	equal	
 virtual/kernel	FILE_LAYERNAME	equal	
 virtual/kernel	SRC_URI	equal	
 virtual/kernel	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/kernel-uimage.bbclass:9-27 may write DEPENDS
@@ -1099,17 +1099,17 @@ virtual/kernel	PROVIDES	equal
 virtual/kernel	EXTRA_OECONF	equal	
 virtual/kernel	EXTRA_OECMAKE	unset	
 virtual/kernel	CFLAGS	equal	
-virtual/kernel	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/kernel	FILESPATH	equal	
 virtual/kernel	MACHINE	equal	
 virtual/kernel	DISTRO	equal	
 virtual/kernel	TMPDIR	equal	
-virtual/kernel	FILESEXTRAPATHS	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/kernel	FILESEXTRAPATHS	equal	
 virtual/kernel	LIC_FILES_CHKSUM	equal	
 virtual/kernel	MAJOR_VER	equal	
 virtual/bootloader	PN	equal	
 virtual/bootloader	PV	equal	
 virtual/bootloader	PR	equal	
-virtual/bootloader	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/bootloader	FILE	equal	
 virtual/bootloader	FILE_LAYERNAME	equal	
 virtual/bootloader	SRC_URI	equal	
 virtual/bootloader	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/uboot-sign.bbclass:120-125 may write DEPENDS
@@ -1129,7 +1129,7 @@ virtual/bootloader	PROVIDES	equal
 virtual/bootloader	EXTRA_OECONF	equal	
 virtual/bootloader	EXTRA_OECMAKE	unset	
 virtual/bootloader	CFLAGS	equal	
-virtual/bootloader	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/bootloader	FILESPATH	equal	
 virtual/bootloader	MACHINE	equal	
 virtual/bootloader	DISTRO	equal	
 virtual/bootloader	TMPDIR	equal	
@@ -1156,7 +1156,7 @@ virtual/bootloader	UBOOT_LOCALVERSION	equal
 curl@default	PN	equal	
 curl@default	PV	equal	
 curl@default	PR	equal	
-curl@default	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+curl@default	FILE	equal	
 curl@default	FILE_LAYERNAME	equal	
 curl@default	SRC_URI	equal	
 curl@default	DEPENDS	equal	
@@ -1176,7 +1176,7 @@ curl@default	PROVIDES	equal
 curl@default	EXTRA_OECONF	equal	
 curl@default	EXTRA_OECMAKE	unset	
 curl@default	CFLAGS	equal	
-curl@default	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+curl@default	FILESPATH	equal	
 curl@default	MACHINE	equal	
 curl@default	DISTRO	equal	
 curl@default	TMPDIR	equal	
@@ -1197,7 +1197,7 @@ curl@default	SUMMARY	equal
 sl@default	PN	equal	
 sl@default	PV	equal	
 sl@default	PR	equal	
-sl@default	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+sl@default	FILE	equal	
 sl@default	FILE_LAYERNAME	equal	
 sl@default	SRC_URI	equal	
 sl@default	DEPENDS	equal	
@@ -1217,7 +1217,7 @@ sl@default	PROVIDES	equal
 sl@default	EXTRA_OECONF	equal	
 sl@default	EXTRA_OECMAKE	unset	
 sl@default	CFLAGS	equal	
-sl@default	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+sl@default	FILESPATH	equal	
 sl@default	MACHINE	equal	
 sl@default	DISTRO	equal	
 sl@default	TMPDIR	equal	
@@ -1230,7 +1230,7 @@ sl@default	SUMMARY	equal
 virtual/kernel@default	PN	equal	
 virtual/kernel@default	PV	equal	
 virtual/kernel@default	PR	equal	
-virtual/kernel@default	FILE	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/kernel@default	FILE	equal	
 virtual/kernel@default	FILE_LAYERNAME	equal	
 virtual/kernel@default	SRC_URI	equal	
 virtual/kernel@default	DEPENDS	equal	flagged: anonymous python at meta:classes-recipe/kernel-uimage.bbclass:9-27 may write DEPENDS
@@ -1250,10 +1250,10 @@ virtual/kernel@default	PROVIDES	equal
 virtual/kernel@default	EXTRA_OECONF	equal	
 virtual/kernel@default	EXTRA_OECMAKE	unset	
 virtual/kernel@default	CFLAGS	equal	
-virtual/kernel@default	FILESPATH	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/kernel@default	FILESPATH	equal	
 virtual/kernel@default	MACHINE	equal	
 virtual/kernel@default	DISTRO	equal	
 virtual/kernel@default	TMPDIR	equal	
-virtual/kernel@default	FILESEXTRAPATHS	gap:layerdir-canonical	same after mapping layers/ symlinks to canonical roots
+virtual/kernel@default	FILESEXTRAPATHS	equal	
 virtual/kernel@default	LIC_FILES_CHKSUM	equal	
 virtual/kernel@default	MAJOR_VER	equal	

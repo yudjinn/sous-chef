@@ -275,6 +275,7 @@ fn read_layer_confs_all(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| layerdir.clone()),
             root: root.clone(),
+            written: root.clone(),
             collections,
             priority: 0,
             compat: Vec::new(),
@@ -464,7 +465,7 @@ fn include(
 ) -> Result<()> {
     let expanded = vars.expand(what);
     if expanded.contains("${") {
-        eprintln!(
+        crate::say!(
             "sous-chef: warning: {} {what:?} in {} cannot be expanded statically; skipped",
             include_verb(mode),
             parent.display()
@@ -555,7 +556,7 @@ fn include_single(
         .map(|c| allowed.iter().any(|root| c.starts_with(root)))
         .unwrap_or(false);
     if !inside {
-        eprintln!(
+        crate::say!(
             "sous-chef: warning: {} includes {}, which is outside the build directory and the layers; skipped",
             parent.display(),
             file.display()

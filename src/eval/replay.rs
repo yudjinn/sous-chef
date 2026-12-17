@@ -100,6 +100,13 @@ use crate::workspace::resolve::{self, Resolver};
 // Public types
 // ---------------------------------------------------------------------------------------
 
+/// Where the text of a `def` is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DefText {
+    File(PathBuf),
+    Here(Arc<str>),
+}
+
 /// What the replay recorded beside the variables. Read it with [`DataStore::replay`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ReplayNotes {
@@ -230,6 +237,10 @@ pub struct ReplayNotes {
     /// ([`Replay::def_call_writes`]).
     #[serde(skip)]
     pub(crate) def_locs: BTreeMap<String, Loc>,
+    /// The file of each of [`ReplayNotes::def_locs`], or its text when the file is replaced by
+    /// an overlay (`super::pydef` reads it when the function is called).
+    #[serde(skip)]
+    pub(crate) def_texts: BTreeMap<String, DefText>,
     /// The read filters class-extension code installed (`d.setVarFilter`), by variable base
     /// name, with where: applied by finalisation to every read of a certain value (see
     /// [`super::variant::VarFilter`]).
@@ -267,6 +278,10 @@ pub struct AnonPython {
     /// `python_vars` by `eval::anon`.
     #[serde(skip)]
     pub(crate) computed_writes: Vec<Option<String>>,
+    /// When it writes `RPROVIDES`, of any package: the names its strings can give
+    /// ([`provided_words`]), for [`crate::eval::supply`].
+    #[serde(skip)]
+    pub(crate) provided_words: Vec<String>,
     /// Its text is a verified one whose writes the replay reproduces ([`anonmodel`]), with
     /// the indices of the [`AnonPython::entries`] the model covers.
     #[serde(skip)]
@@ -692,9 +707,10 @@ fn evaluate_inner(
         Some(mc) => super::multiconfig::check(cache, index, ws, target, mc)?,
         None => None,
     };
-    let files = Files::load(index, ws)?;
+    let files = index.memo(ws, || Files::load(index, ws))?;
+    let files = &*files;
     let config = |cache: &ConfigCache| -> Result<DataStore> {
-        let mut c = configuration(cache, index, ws, &files, target, overlay)?;
+        let mut c = configuration(cache, index, ws, files, target, overlay)?;
         if target.machine.is_some() || target.distro.is_some() || target.mc.is_some() {
             bbmask_note(index, ws, &mut c)?;
         }
@@ -710,13 +726,13 @@ fn evaluate_inner(
     if let Some((ext, file)) = super::variant::split_virtual(name) {
         let r = find_recipe_file(index, ws, file)?.ok_or_else(|| recipe_not_found(name, None))?;
         let config = config(cache)?;
-        return recipe_pass(index, ws, &files, &config, &r, overlay, Some(&ext));
+        return recipe_pass(index, ws, files, &config, &r, overlay, Some(&ext));
     }
     // A path is resolved before the configuration pass; a recipe name needs it, because
     // the choice of file reads PREFERRED_VERSION (providers.rs).
     if let Some(r) = find_recipe_file(index, ws, name)? {
         let config = config(cache)?;
-        return recipe_pass(index, ws, &files, &config, &r, overlay, None);
+        return recipe_pass(index, ws, files, &config, &r, overlay, None);
     }
     let config = config(cache)?;
     let version = target.version.as_deref();
@@ -726,7 +742,7 @@ fn evaluate_inner(
     recipe_pass(
         index,
         ws,
-        &files,
+        files,
         &config,
         &chosen.recipe.file,
         overlay,
@@ -1086,7 +1102,8 @@ fn config_pass(
         if !r.exists(&conf) {
             continue;
         }
-        let dir = layer.root.to_string_lossy().to_string();
+        // `cookerdata.py`: the BBLAYERS word itself, symlinks and `..` kept.
+        let dir = layer.written.to_string_lossy().to_string();
         put(&mut r.ds, "LAYERDIR", &dir);
         put(&mut r.ds, "LAYERDIR_RE", &re_escape(&dir));
         r.visit(&conf, FileKind::Conf, bblayers_via.clone(), true)?;
@@ -1841,6 +1858,66 @@ fn license_skip(ds: &DataStore, check_unsure: bool) -> Vec<String> {
     )]
 }
 
+/// The licences of `package` of the recipe `ds` that `do_rootfs` of the image `image` refuses
+/// (`license_image.bbclass`, `write_license_files`): `INCOMPATIBLE_LICENSE` and its exceptions
+/// are the image's. The error says why it cannot be told.
+pub fn refused_licenses(
+    image: &DataStore,
+    ds: &DataStore,
+    package: &str,
+) -> Result<Vec<String>, String> {
+    let words = |name: &str| -> Result<Vec<String>, String> {
+        match static_value(image, name) {
+            Some(v) => Ok(pwords::words(&v.unwrap_or_default())
+                .into_iter()
+                .map(str::to_string)
+                .collect()),
+            None => Err(format!("{name}: {}", unknown_why(image, name))),
+        }
+    };
+    let bad = license::expand_wildcards(&words("INCOMPATIBLE_LICENSE")?)?;
+    if bad.is_empty() {
+        return Ok(Vec::new());
+    }
+    let exceptions = words("INCOMPATIBLE_LICENSE_EXCEPTIONS")?;
+    let left: Vec<String> = bad
+        .into_iter()
+        .filter(|l| !exceptions.contains(&format!("{package}:{l}")))
+        .collect();
+    match package_license(ds, Some(package), &left) {
+        PkgLicense::Kept => Ok(Vec::new()),
+        PkgLicense::Skipped(l) => Ok(l),
+        PkgLicense::Unknown(why) => Err(why),
+    }
+}
+
+/// The words in the strings of `body` that can be a package name, and each with the suffixes
+/// (`"-dev"`) among them.
+fn provided_words(body: &str) -> Vec<String> {
+    let name = |w: &&str| {
+        w.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c))
+            && w.len() > 1
+    };
+    let (mut words, mut suffixes) = (BTreeSet::new(), BTreeSet::new());
+    let code = body.lines().filter(|l| !l.trim_start().starts_with('#'));
+    for quoted in code.flat_map(|l| l.split(['\'', '"']).skip(1).step_by(2)) {
+        for w in quoted.split_whitespace().filter(name) {
+            if w.starts_with('-') {
+                suffixes.insert(w);
+            } else {
+                words.insert(w);
+            }
+        }
+    }
+    let with_suffix = words
+        .iter()
+        .flat_map(|w| suffixes.iter().map(move |s| format!("{w}{s}")));
+    let mut out: Vec<String> = with_suffix.collect();
+    out.extend(words.iter().map(|w| w.to_string()));
+    out
+}
+
 /// `incompatible_license(d, dont_want, package)`: the incompatible licenses of
 /// `LICENSE:<package>` (or `LICENSE` when that is empty or `package` is `None`).
 fn package_license(ds: &DataStore, package: Option<&str>, dont_want: &[String]) -> PkgLicense {
@@ -2182,7 +2259,8 @@ fn file_layername(ds: &DataStore, ws: &Workspace, abs: &Path, layer: &str) -> Op
         }
     }
     pats.sort_by(|a, b| b.1.cmp(&a.1));
-    let path = abs.to_string_lossy();
+    let path = ws.written_path(abs);
+    let path = path.to_string_lossy();
     for (c, p) in &pats {
         if let Ok(re) = Regex::new(&format!("^(?:{p})"))
             && re.is_match(&path)
@@ -2521,11 +2599,13 @@ impl<'a> Replay<'a> {
             via: via.clone(),
         });
         let is_class = file_kind == FileKind::Class;
+        let written = self.ws.written_path(abs);
+        let written = written.to_string_lossy();
         let old_file = if is_class {
             None
         } else {
             let old = self.ds.raw("FILE");
-            self.set_file(&abs.to_string_lossy());
+            self.set_file(&written);
             Some(old)
         };
         let classname = if is_class {
@@ -2542,7 +2622,7 @@ impl<'a> Replay<'a> {
         self.stack.pop();
         if restore
             && let Some(Some(old)) = old_file
-            && old != abs.to_string_lossy()
+            && old != written
         {
             self.set_file(&old);
         }
@@ -2675,9 +2755,16 @@ impl<'a> Replay<'a> {
                             },
                         );
                     }
-                    Arc::make_mut(&mut self.ds.notes)
-                        .def_locs
-                        .insert(n.clone(), st.loc.clone());
+                    let text = match self.overlay.and_then(|o| o.lines(self.ws, &st.loc)) {
+                        Some(t) => Some(DefText::Here(t.into())),
+                        None => self.ws.abs_path(&st.loc).map(DefText::File),
+                    };
+                    let notes = Arc::make_mut(&mut self.ds.notes);
+                    notes.def_locs.insert(n.clone(), st.loc.clone());
+                    match text {
+                        Some(t) => notes.def_texts.insert(n.clone(), t),
+                        None => notes.def_texts.remove(n),
+                    };
                     if anonmodel::is_model_def(n) {
                         let verified = self
                             .body_text(&st.loc)
@@ -3063,6 +3150,15 @@ impl<'a> Replay<'a> {
             notes.nativesdk_anon_verified = verified;
         }
         notes.python_vars.extend(bases);
+        let computed_writes = body
+            .as_deref()
+            .map(computed_value_writes)
+            .unwrap_or_else(|| vec![None]);
+        let provided = body
+            .as_deref()
+            .filter(|_| sets.iter().any(|s| s.starts_with("RPROVIDES")))
+            .map(provided_words)
+            .unwrap_or_default();
         notes.anonymous.push(AnonPython {
             loc: st.loc.clone(),
             via: via.to_vec(),
@@ -3072,14 +3168,41 @@ impl<'a> Replay<'a> {
             returns_early: None,
             entries,
             early_returns: conds.early_returns,
-            computed_writes: body
-                .as_deref()
-                .map(computed_value_writes)
-                .unwrap_or_else(|| vec![None]),
+            provided_words: provided,
+            computed_writes,
             model: model.map(|m| (m, cover)),
             model_applied: None,
         });
         self.ds.ovr_cache = OnceLock::new();
+    }
+
+    /// `(function, variable)` for the variables written by name in the python library functions
+    /// `body` hands `d` to (`oe.utils.make_arch_independent(d)`), and in the functions of the
+    /// same module those call: read from `lib/<module>.py` of the layers (OE-core puts `<layer>/lib` on python's
+    /// path). When several layers have the function, the writes of each count: which one python
+    /// imports is not decided here, and a name too many only adds a flag.
+    fn library_writes(&self, body: &str) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for (module, func) in library_calls(body) {
+            let rel = format!("lib/{}.py", module.replace('.', "/"));
+            for layer in &self.ws.layers {
+                let abs = layer.root.join(&rel);
+                // Most layers have no such module; resolving a path costs more than this.
+                if !abs.is_file() {
+                    continue;
+                }
+                let Ok(abs) = self.ws.confine(&abs) else {
+                    continue;
+                };
+                for s in cached_module_writes(&abs, &func) {
+                    let e = (format!("{module}.{func}"), s);
+                    if !out.contains(&e) {
+                        out.push(e);
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The text of the lines `loc` covers, read from disk (the index has no bodies).
@@ -3615,7 +3738,7 @@ impl<'a> Replay<'a> {
                 .map(|c| c.as_os_str().to_string_lossy().to_string())
                 .collect();
             if Path::new(prefix).is_absolute() {
-                let whole = f.to_string_lossy().to_string();
+                let whole = self.ws.written_path(f).to_string_lossy().to_string();
                 if re.is_match(&whole) {
                     rels.insert(whole);
                 }
@@ -3653,7 +3776,7 @@ impl<'a> Replay<'a> {
                 .split(':')
                 .filter(|e| !e.is_empty() && !e.contains("${"))
             {
-                let p = normalize(Path::new(e));
+                let p = self.ws.real_path(Path::new(e));
                 if !p.is_absolute() {
                     continue;
                 }
@@ -3810,7 +3933,7 @@ impl<'a> Replay<'a> {
         let p = Path::new(word);
         let bbpath = self.bbpath();
         let cands: Vec<PathBuf> = if p.is_absolute() {
-            vec![normalize(p)]
+            vec![self.ws.real_path(p)]
         } else if mode == "include_all" {
             bbpath.iter().map(|e| normalize(&e.join(p))).collect()
         } else {
@@ -4088,6 +4211,7 @@ impl<'a> Replay<'a> {
     /// Falls back to the first of `own` (the collections of the layer the file is in) when
     /// no pattern can be evaluated.
     fn file_collection(&self, path: &Path, own: &[String]) -> Option<String> {
+        let path = self.ws.written_path(path);
         let text = path.to_string_lossy();
         let mut best: Option<(usize, String)> = None;
         let mut any = false;
@@ -4387,14 +4511,15 @@ impl Replay<'_> {
     /// other `def`s) write by a literal name (`find_meson_cross_files(d)` in OE-core's glib
     /// recipe appends to `EXTRA_OEMESON`; `ua_extend_depends(d)` to `DEPENDS`): added to the
     /// function's entries, so they are flagged like its own writes. The definition in force
-    /// is the last one the parse executed, as in BitBake's method pool; what the function
-    /// writes through other code (`oe.*` modules, computed names) stays under the opaque
-    /// warning, as before.
+    /// is the last one the parse executed, as in BitBake's method pool. The same for the
+    /// functions of the layers' python modules they call ([`Replay::library_writes`]:
+    /// `oe.utils.make_arch_independent(d)` in `allarch.bbclass`). What is written through a
+    /// computed name stays under the opaque warning.
+    ///
+    /// Done here, where BitBake runs the functions (`ast.finalize`, after the deferred inherits
+    /// and the key expansion): no include or inherit decision depends on these writes.
     fn def_call_writes(&mut self) {
         const MAX_DEFS: usize = 64;
-        if self.ds.notes.def_locs.is_empty() {
-            return;
-        }
         let defs = self.ds.notes.def_locs.clone();
         let mut def_texts: HashMap<String, Option<String>> = HashMap::new();
         let n = self.ds.notes.anonymous.len();
@@ -4404,7 +4529,7 @@ impl Replay<'_> {
                 continue;
             };
             // (the def called from the anonymous function, a name written)
-            let mut found: Vec<(String, String)> = Vec::new();
+            let mut found: Vec<(String, String)> = self.library_writes(&body);
             let mut todo: Vec<(String, String)> = called_names(&body)
                 .into_iter()
                 .filter(|f| defs.contains_key(f))
@@ -4427,6 +4552,7 @@ impl Replay<'_> {
                 for s in python_writes(&text).0 {
                     found.push((root.clone(), s));
                 }
+                found.extend(self.library_writes(&text));
                 for g in called_names(&text) {
                     if defs.contains_key(&g) && !seen.contains(&g) {
                         todo.push((root.clone(), g));
@@ -5299,7 +5425,8 @@ impl Replay<'_> {
                 let Some(body) = self.body_text(&p.loc) else {
                     continue;
                 };
-                let (sets, _) = python_writes(&body);
+                let (mut sets, _) = python_writes(&body);
+                sets.extend(self.library_writes(&body).into_iter().map(|(_, s)| s));
                 let vars: Vec<String> = sets
                     .iter()
                     .map(|s| base_of(&self.ds.expand(s).text).to_string())
@@ -5978,6 +6105,93 @@ fn assigned_prefix(body: &str, name: &str) -> Option<String> {
         return None;
     }
     prefix.filter(|p| !p.is_empty())
+}
+
+/// `(module, function)` of the calls `<module>.<function>(..., d, ...)` of a python body, with
+/// a dotted name that is neither a method of `d` nor in BitBake's own library.
+fn library_calls(body: &str) -> BTreeSet<(String, String)> {
+    static CALL: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?:^|[^\w.])((?:[A-Za-z_]\w*\.)+)([A-Za-z_]\w*)\s*\((?:[^()]*,)?\s*d\s*[,)]")
+            .ok()
+    });
+    let Some(re) = CALL.as_ref() else {
+        return BTreeSet::new();
+    };
+    re.captures_iter(body)
+        .filter_map(|c| {
+            let module = c.get(1)?.as_str().trim_end_matches('.');
+            let first = module.split('.').next()?;
+            (first != "d" && first != "bb").then(|| (module.to_string(), c[2].to_string()))
+        })
+        .collect()
+}
+
+/// The text of the top-level `def <func>(...)` of a python module that takes a `d`.
+fn module_function<'a>(text: &'a str, func: &str) -> Option<&'a str> {
+    let re = Regex::new(&format!(
+        r"(?m)^def\s+{}\s*\((?:[^()]*,)?\s*d\s*[,)]",
+        regex::escape(func)
+    ))
+    .ok()?;
+    let start = re.find(text)?.start();
+    let mut end = start;
+    for (i, line) in text[start..].split_inclusive('\n').enumerate() {
+        // The next statement at the left margin ends the function.
+        if i > 0 && line.starts_with(|c: char| !c.is_whitespace() && c != '#' && c != ')') {
+            break;
+        }
+        end += line.len();
+    }
+    Some(&text[start..end])
+}
+
+/// [`module_function_writes`] of a file, kept for as long as its size and time stay the same:
+/// every recipe asks for the same few functions.
+fn cached_module_writes(abs: &Path, func: &str) -> Vec<String> {
+    type Key = (PathBuf, String);
+    type Stamp = (u64, Option<std::time::SystemTime>);
+    type Cache = HashMap<Key, (Stamp, Vec<String>)>;
+    static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+    let Ok(meta) = fs::metadata(abs) else {
+        return Vec::new();
+    };
+    let stamp = (meta.len(), meta.modified().ok());
+    let key = (abs.to_path_buf(), func.to_string());
+    if let Ok(c) = CACHE.lock()
+        && let Some((at, writes)) = c.get(&key)
+        && *at == stamp
+    {
+        return writes.clone();
+    }
+    let writes = fs::read_to_string(abs)
+        .map(|text| module_function_writes(&text, func))
+        .unwrap_or_default();
+    if let Ok(mut c) = CACHE.lock() {
+        c.insert(key, (stamp, writes.clone()));
+    }
+    writes
+}
+
+/// What `func` of the module `text` writes by name, with the functions of the module it calls.
+fn module_function_writes(text: &str, func: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut todo = vec![func.to_string()];
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    while let Some(f) = todo.pop() {
+        if !seen.insert(f.clone()) {
+            continue;
+        }
+        let Some(body) = module_function(text, &f) else {
+            continue;
+        };
+        for s in python_writes(body).0 {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        todo.extend(called_names(body));
+    }
+    out
 }
 
 fn python_writes(body: &str) -> (Vec<String>, bool) {

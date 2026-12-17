@@ -81,7 +81,8 @@ bb() {
     rc=$?
     set -e
     end=$(date +%s.%N)
-    printf '%s\t%s\t%.1f s\texit %d\n' "$(date -Iseconds)" "$*" "$(echo "$end - $start" | bc)" "$rc" \
+    # LC_ALL: bc writes a decimal point, which printf refuses in a locale with a comma.
+    LC_ALL=C printf '%s\t%s\t%.1f s\texit %d\n' "$(date -Iseconds)" "$*" "$(echo "$end - $start" | bc)" "$rc" \
         | tee -a "$OUT/commands.log"
 }
 

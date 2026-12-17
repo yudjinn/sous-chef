@@ -739,6 +739,7 @@ mod tests {
         Layer {
             name: name.to_string(),
             root: PathBuf::from("/x").join(name),
+            written: PathBuf::from("/x").join(name),
             collections: vec![name.to_string()],
             priority: 5,
             compat: compat.iter().map(|s| s.to_string()).collect(),

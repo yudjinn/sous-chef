@@ -39,7 +39,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -3094,8 +3093,9 @@ pub struct DiffCliArgs {
     /// Compare every recipe of the layer.
     #[arg(long)]
     pub all: bool,
-    #[arg(long, value_enum, default_value_t = DiffFormat::Text)]
-    pub format: DiffFormat,
+    /// Default: text, laid out when stdout is a terminal.
+    #[arg(long, value_enum)]
+    pub format: Option<DiffFormat>,
     /// Write the output to FILE instead of stdout.
     #[arg(long, value_name = "FILE")]
     pub output: Option<PathBuf>,
@@ -3116,19 +3116,16 @@ pub fn cli(cfg: &crate::config::Config, args: &DiffCliArgs) -> Result<i32> {
         all: args.all,
     };
     let d = rt.block_on(build(&ctx, &opts))?;
-    let text = match args.format {
+    let text = match args.format.unwrap_or_default() {
         DiffFormat::Text => render_text(&d),
         DiffFormat::Json => format!("{}\n", render_json(&d)),
     };
     match &args.output {
         Some(path) => fs::write(path, &text)?,
-        None => {
-            let mut stdout = std::io::stdout().lock();
-            stdout.write_all(text.as_bytes())?;
-            stdout.flush()?;
-        }
+        None if args.format.is_none() => crate::query_cli::print_text(&text)?,
+        None => crate::query_cli::print(&text)?,
     }
-    eprintln!(
+    crate::say!(
         "sous-chef diff: done in {:.1} s ({} bytes)",
         started.elapsed().as_secs_f64(),
         text.len()

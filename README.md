@@ -1,14 +1,16 @@
 # sous-chef
 
-sous-chef is an MCP server and Claude Code plugin that gives an AI agent an index and a
-static evaluator of the Yocto / OpenEmbedded layers of a workspace. It answers with
+sous-chef is an index and a static evaluator of the Yocto / OpenEmbedded layers of a
+workspace: a command-line tool for people and scripts, and an MCP server and Claude Code
+plugin that give an AI agent the same answers. It answers with
 **pointers** into the layers (`layer:path:A-B` plus a one-line snippet) instead of whole
 files, and it replays a recipe's files the way BitBake does (includes, inherits, bbappends
 in layer order, then the override chain), so "where does `SRC_URI` get its value for this
 recipe on this machine" is one call with a correct answer. The pointer approach comes
 from [atlas](https://github.com/bloodfeast/atlas) (see [Credits](#credits)).
 
-It is a single Rust binary that speaks MCP over stdio, with optional hooks for Claude Code.
+It is a single Rust binary: commands such as `sous-chef var SRC_URI curl`, the same tools over
+MCP on stdio (`sous-chef serve`), and optional hooks for Claude Code.
 It needs no build environment for lookups; it uses BitBake only when asked to run it.
 
 ## What it does
@@ -24,6 +26,14 @@ It needs no build environment for lookups; it uses BitBake only when asked to ru
   parse order, which apply for a machine and distro, and the result (`var`; BitBake's own
   with `authoritative: true`). The `OVERRIDES` chain and overrides that match nothing, such
   as a misspelt machine (`overrides`).
+- **What differs between machines.** One variable, or a whole recipe, across machines, distros
+  or multiconfigs, with the statements that make the difference (`compare`).
+- **Kernel configuration.** The defconfig, feature files and fragments a kernel merges, in order;
+  what sets a `CONFIG_` option and what overrides it; and after a build every option that did
+  not take, with the reason (an unmet dependency, a `select`, a name that no longer exists). For
+  BusyBox and U-Boot too (`kconfig`).
+- **Device trees.** Which trees a machine builds and from which files, and for a node every statement
+  that sets it, in the kernel, a patch or a layer, with the one that counts (`devicetree`).
 - **Dependencies and providers.** Build, runtime and `PACKAGECONFIG` dependencies, reverse
   dependencies, which recipe provides `virtual/kernel` and why (`deps`); layers,
   priorities, shadowed recipes, which bbappend applies to what (`layers`).
@@ -46,6 +56,17 @@ It needs no build environment for lookups; it uses BitBake only when asked to ru
 - **Which package ships this file?** From an existing build's package data: the
   package, its recipe and the `FILES` assignment; a package's files, version and runtime
   dependencies (`pkgdata`).
+- **What is in an image, and why.** A built image's packages by size, the chain of statements
+  that brings a package in, and what changed between two builds; and before a build, what it would
+  install, add or drop, also for a package you only try (`image`, `image --show preview`).
+- **What a layer update does to your image.** Versions, newly patched CVEs, licences and packages,
+  and what would stop the build, before you check it out (`image --update`).
+- **Licences and CVEs of an image.** Which packages are GPL-3.0, what `INCOMPATIBLE_LICENSE` would
+  refuse, which CVEs are patched, ignored or open, or what is known of one CVE; also before the image is
+  built (`image --show licenses`, `image --show cves`).
+- **What a change does, before it is made.** The final values that differ with an edit, or
+  between a branch and its base, for the recipes it reaches; also as Markdown for a pull
+  request (`impact`).
 - **Audit a build repository**: one findings report over every layer (`audit`,
   `sous-chef audit`).
 - **Diff a layer between two revisions**, and see which of your bbappends no longer apply
@@ -157,15 +178,18 @@ product layers; [docs/performance.md](docs/performance.md), "After the later rou
 the first index build takes 1.2 s; the refresh every tool call starts with takes 19 ms
 when nothing changed; `var SRC_URI recipe=curl` answers in 29 ms; the Grep, Read and Edit
 hooks take 4.6, 3.5 and 9.2 ms (process wall time, against a 150 ms budget).
-meta-openembedded scale was not measured.
+With OE-core and all ten
+meta-openembedded layers (4260 files), on a faster machine: first index 1.0 s, refresh 21 ms,
+`sous-chef var SRC_URI curl` 80 ms as a whole process, `lint --all` 44 s.
 
 ### What it does not do
 
-Python is not run. A `${@...}` expression made only of an allowlist of pure helpers
+Python itself is not run. A `${@...}` expression made only of an allowlist of pure helpers
 (`bb.utils.contains`, `oe.utils.conditional`, `d.getVar`, string methods, ...; the list
 and each helper's source are in docs/bitbake-semantics.md, "Inline python evaluated
-statically") is evaluated by sous-chef's own interpreter with python's semantics, and the
-answer says it was; anything else in `${@...}`, every anonymous python function, python
+statically") and of simple functions your classes define is evaluated by sous-chef's own
+interpreter with python's semantics, and the answer says it was. A class function is read from
+the layer whose definition is in force, so your own version of a class counts; anything else in `${@...}`, every anonymous python function, python
 tasks and anything that would read the host (files, the environment, the clock) is never
 evaluated, and an answer that depends on it says so instead of guessing. sous-chef never builds anything by itself: BitBake runs only when the `bitbake`
 tool (or authoritative `var`) is called, and the hooks never start it. It writes only to
@@ -378,7 +402,7 @@ SUMMARY	GNU Hello stand-in	meta-core:recipes-core/hello/hello.inc:1
 LICENSE	MIT	meta-core:recipes-core/hello/hello.inc:5
 SRC_URI	4 entries from 4 applied operations; 1 inactive operation (override not active)	-
 DEPENDS	3 entries from 2 applied operations	-
-note: key values are evaluated for MACHINE=qemux86 DISTRO=testdistro (static replay of the configuration, classes, recipe and bbappends; only allowlisted python helpers evaluated); use var for the full history
+note: key values are evaluated for MACHINE=qemux86 DISTRO=testdistro (static replay of the configuration, classes, recipe and bbappends; only simple python evaluated); use var for the full history
 ```
 
 `var` with `name: "EXTRA_OECONF"`, `recipe: "hello"`, `machine: "boardx"`: every operation
@@ -415,6 +439,8 @@ workspace").
 
 ### Commands
 
+[docs/commands.md](docs/commands.md) describes each command with examples.
+
 | Command | What it does |
 |---|---|
 | `sous-chef serve` | Serves MCP over stdio |
@@ -422,9 +448,40 @@ workspace").
 | `sous-chef lint [TARGET] [--rule ID]... [--severity S] [--fail-on S] [--format text\|json\|sarif\|github] [--all] [--as-release R [--only-release]] [--migrate-to R] [--baseline FILE \| --write-baseline FILE]` | Lints a recipe, pointer, layer or path; default the writable layers and the build configuration (`--all`: every layer). `--as-release` also checks against a release the layers do not claim; `--migrate-to` prints the migration report; SARIF, annotations and the baseline are for CI ([docs/ci.md](docs/ci.md)). Exit status 0 clean, 1 a finding at or above `--fail-on` (default `error`; with `--baseline`, a new one), 2 lint could not run |
 | `sous-chef audit [ROOT] [--format md\|json] [--output FILE] [--migrate-to R]` | Writes one findings report for a whole build repository: every layer under ROOT (default: the working directory), enabled or not, with git facts, releases, layer structure, lint findings of every layer and parse problems (`--migrate-to`: plus section 7, the migration report of the writable layers). Read-only; takes about as long as `lint --all` (15 s on the live workspace), progress on stderr. Exit status 0 when the report was written, 2 when it could not be |
 | `sous-chef diff LAYER FROM [TO] [--recipe PN] [--all] [--format text\|json] [--output FILE]` | The `diff` tool's whole table (or the whole diff as JSON) between two revisions of the layer's repository; `TO` defaults to the working tree. Read-only (no checkout, no fetch); under a second for every recipe of OE-core. Exit status 0 when the diff was produced, 2 when it could not be |
+| `sous-chef recipe NAME [--show VIEW]`, `sous-chef var NAME [RECIPE] [--machine M] [--flags]`, `sous-chef deps RECIPE [--kind KIND] [--depth N]`, `sous-chef overrides [RECIPE]` | A recipe, a variable, dependencies, the override chain |
+| `sous-chef compare RECIPE [NAME] [--machines A,B] [--distros A,B] [--mcs A,B]` | What differs between configurations; `-` as RECIPE is the global configuration |
+| `sous-chef search QUERY [--mode MODE] [--in-layer L]`, `sous-chef item LOC`, `sous-chef class NAME`, `sous-chef layers [--show VIEW]` | Find and read metadata; classes; layers |
+| `sous-chef scaffold KIND [NAME] [--in-layer L] [--option KEY=VALUE]... [--write]` | Creates a recipe, bbappend, layer, class or `.inc` split, or with `where` says where a change belongs; shows the files only, unless `--write`. The options are those of the `scaffold` tool; a list or a map is given as JSON |
+| `sous-chef image IMAGE [PACKAGE] [--show preview [--add P]] [--update LAYER=REV] [--show licenses\|cves] [--show changes [--from REV] [--to REV]]`, `sous-chef pkgdata [PATH] [--package P] [--recipe PN]` | From a build: an image's packages, why PACKAGE is in it, what changed between builds, what a layer update would change; who ships a file, a package's facts |
+| `sous-chef kconfig [OPTION] [--recipe PN] [--show unmet] [--machine M]` | The kernel's configuration fragments in merge order; with OPTION (`CONFIG_USB_ACM`), what sets it and why it is or is not in the built `.config` |
+| `sous-chef devicetree [NODE] [--tree T] [--recipe PN] [--machine M]` | The device trees a machine builds; with `--tree`, its files; with NODE (a path, label, alias or `compatible`), every statement that sets it |
+| `sous-chef log [RECIPE] [TASK]`, `sous-chef sigs RECIPE TASK`, `sous-chef slice HANDLE`, `sous-chef status` | A failed task's first error; why a task ran again; more of a stored output; what sous-chef found |
+| `sous-chef impact --base REV [--to REV] [--in-layer L] [--machines A,B] [--format text\|json\|markdown]`, `sous-chef impact --edit layer:path=NEWFILE` | The `impact` tool from the shell: the final values a branch or an edit changes, and the dependencies it breaks |
 | `sous-chef hook` | Claude Code hook: reads one event on stdin, writes nothing or one response object; always exits 0 |
 
 Global flags: `--build-dir DIR`, `--config FILE`, `--layer DIR` (repeatable).
+
+Each command but `serve`, `index`, `lint`, `audit`, `diff`, `impact` and `hook` is the MCP tool of the
+same name: its arguments are the options (`--help`), documented in
+[docs/mcp-tools.md](docs/mcp-tools.md). On a command line the `layer` argument is `--in-layer` and
+`version` is `--recipe-version`. They print the whole answer unless `--budget TOKENS` is given.
+Exit status 0 when answered, 2 when not (an unknown recipe or machine).
+
+On a terminal the answer is laid out in aligned columns, with colour unless `NO_COLOR` is set. Into a
+pipe or a file goes tab-separated text with a header row; `--format table`, `text` or `json` chooses.
+(`bitbake` is the one tool without a command: its jobs live as long as the server. Run
+BitBake itself.)
+
+Completion of commands, options and the names in your workspace (recipes, variables, machines,
+distros, classes, layers), in `~/.bashrc`, `~/.zshrc` or fish's `config.fish`:
+
+```sh
+source <(COMPLETE=bash sous-chef)      # bash
+source <(COMPLETE=zsh sous-chef)       # zsh
+COMPLETE=fish sous-chef | source       # fish
+```
+
+The names are those of the index as the last command left it.
 
 ### Migrating a layer
 
@@ -577,6 +634,7 @@ runs BitBake. `status` shows the setting.
 | `class` | Which class file wins, its interface and tasks; who inherits it |
 | `layers` | Layers, priorities and compatibility; shadowed recipes and classes; bbappend matches; compatibility, dependency and order problems |
 | `deps` | Build, runtime and `PACKAGECONFIG` dependencies; reverse dependencies; providers; cross-configuration (`mcdepends`) dependencies |
+| `compare` | A variable, or every variable set differently, across machines, distros or multiconfigs, and the statements that make the difference |
 | `lint` | Convention, syntax and release findings for a recipe, file, layer or the workspace, and what was checked; fixes (`fix`, `fix_suggested`, `write`), another release (`as_release`, `only_release`), a migration report (`migrate_to`); MCP progress per file if the client asks for it |
 | `scaffold` | A new recipe, bbappend, layer or class, or an `.inc` split, as a dry run or written; or where a change belongs |
 | `bitbake` | Runs bitbake, devtool or bitbake-layers as a background job, in the build environment (init script, bitbake-setup or kas); poll with `op=status`, or pass `wait` to answer when it ends, with MCP progress notifications meanwhile if the client asks for them |
@@ -587,6 +645,10 @@ runs BitBake. `status` shows the setting.
 | `diff` | Statement-level diff of a layer's recipes between two git revisions (variables, tasks, inherits, `SRC_URI` entries, version renames, changed classes) and which of your bbappends no longer apply, apply to another version or carry patches on changed source; read-only, no checkout |
 | `sigs` | Why a task re-ran: a digest of `bitbake-diffsigs` (root-cause variables with the pointer of the assignment that sets them, the dependency path, taints), full output under a handle; builds nothing |
 | `pkgdata` | From a build's package data: which package ships a file (with the recipe's `FILES` assignment), a package's files, its recipe, a recipe's packages, a package's version, size and runtime dependencies; builds nothing |
+| `image` | From a build: an image's packages by size, why a package is in it (the chain of statements, with pointers), what changed between two builds (buildhistory), what the next build would install; builds nothing |
+| `impact` | The final values a change changes, for the recipes it reaches, and dependencies that nothing provides any more or yet: edits that are not written, or the work since a git revision |
+| `kconfig` | The configuration of the kernel, BusyBox or U-Boot: defconfig and fragments in merge order, every place that sets an option, the options that are not in the built `.config` as asked and why |
+| `devicetree` | The device trees a machine builds, the files of one, and every statement that sets a node, with the layer file, patch or kernel line it is in |
 
 Every argument and output format is in [docs/mcp-tools.md](docs/mcp-tools.md); the lint
 rules are in [docs/lint-rules.md](docs/lint-rules.md). The server also offers the resources
@@ -627,7 +689,7 @@ edit = false       # the reindex and lint after an edit
 
 - **Static.** The index, `recipe`, `var`, `overrides`, `deps`, `lint` and `scaffold` read the
   layers themselves and need no build environment. Inline python of the allowlisted pure
-  helpers is evaluated (and said so); other inline python is marked (`depends on python, not
+  helpers and of simple class functions is evaluated (and said so); other inline python is marked (`depends on python, not
   evaluated`), and anonymous python, which is never run, is named in a warning when it
   changes a variable (see [Accuracy](#accuracy)).
 - **Needs BitBake.** `bitbake`, `log`, and `var` with `authoritative: true` (which runs
@@ -715,6 +777,7 @@ files `recipe show=tree` lists, or a task log under `${T}`).
 | Document | What it holds |
 |---|---|
 | [docs/overview.md](docs/overview.md) | The problem, the decisions, non-goals, glossary |
+| [docs/commands.md](docs/commands.md) | Every command, with examples |
 | [docs/mcp-tools.md](docs/mcp-tools.md) | Every tool: arguments, output, examples |
 | [docs/lint-rules.md](docs/lint-rules.md) | Every lint rule, and what lint reports on the fixture and live workspaces |
 | [docs/ci.md](docs/ci.md) | `sous-chef lint` in CI: SARIF, annotations, the baseline, exit codes |

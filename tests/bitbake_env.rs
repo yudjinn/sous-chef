@@ -24,6 +24,7 @@ fn layer(root: &Path) -> Layer {
     Layer {
         name: root.file_name().unwrap().to_string_lossy().into_owned(),
         root: root.canonicalize().unwrap(),
+        written: root.canonicalize().unwrap(),
         collections: vec![],
         priority: 5,
         compat: vec![],
@@ -600,12 +601,19 @@ async fn output_with_timeout_keeps_what_arrived() {
     text.push_str("export FAKEBB_SLEEP=30\n");
     fs::write(&script, text).unwrap();
     let env = BbEnv::detect_in(&enabled(), &t.ws, &HostEnv::default()).unwrap();
-    let out = env
-        .output("bitbake", &["hello"], Some(Duration::from_millis(800)))
-        .await
-        .unwrap();
-    assert_eq!(out.finish, Finish::TimedOut);
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    // On a busy machine the shell may not have come to the command after the short time.
+    let mut stdout = String::new();
+    for ms in [800, 4_000, 15_000] {
+        let out = env
+            .output("bitbake", &["hello"], Some(Duration::from_millis(ms)))
+            .await
+            .unwrap();
+        assert_eq!(out.finish, Finish::TimedOut);
+        stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        if !stdout.is_empty() {
+            break;
+        }
+    }
     assert!(stdout.contains("arg: hello\n"), "{stdout}");
 }
 

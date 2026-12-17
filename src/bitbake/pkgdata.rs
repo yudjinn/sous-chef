@@ -323,6 +323,12 @@ impl<'a> PkgData<'a> {
         )
     }
 
+    /// Whether the package holds shared libraries others link to (`shlibs2/<pkg>.list`, which
+    /// `oe.package.process_shlibs` writes).
+    pub fn has_libraries(&self, package: &str) -> bool {
+        self.exists(&self.dir.join("shlibs2").join(format!("{package}.list")))
+    }
+
     /// Every runtime file name (without `.packaged`), sorted.
     pub fn runtime_names(&self) -> Vec<String> {
         self.list(&self.dir.join("runtime"))

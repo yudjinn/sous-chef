@@ -1,0 +1,12 @@
+---
+source: tests/compare.rs
+expression: out
+---
+variable	loc	default	boardx
+EXTRA_OECONF	meta-vendor:recipes-core/hello/hello_%.bbappend:7	"--disable-nls --enable-local-debug --with-mine"	"--disable-nls --enable-local-debug --enable-boardx --with-mine"
+SRC_URI	meta-vendor:recipes-core/hello/hello_%.bbappend:5	"https://example.org/releases/hello-1.1.tar.gz file://hello.patch file://vendor.patch file://mine.patch"	"https://example.org/releases/hello-1.1.tar.gz file://hello.patch file://vendor.patch file://boardx.cfg file://mine.p...
+note: 2 of 111 variables set differently by the recipe's files or its classes; loc is the first statement whose effect differs, name=<variable> shows every one
+note: 8 more set differently by the configuration alone (machine, distro, layer confs), the same for every recipe: omit recipe to list them
+note: 8 more differ only through the variables they reference
+note: 1 more is uncertain in some configuration (python not evaluated or an unresolved name), though the text is the same: BitBake's values may differ
+note: default: MACHINE=qemux86 DISTRO=testdistro; boardx: MACHINE=boardx DISTRO=testdistro

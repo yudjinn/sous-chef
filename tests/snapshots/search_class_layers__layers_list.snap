@@ -8,3 +8,4 @@ meta-vendor	6	vendor	scarthgap wrynose	core	no	1	1	0	0	1
 meta-mine	10	mine	kirkstone scarthgap wrynose	core	yes	1	2	0	0	1
 build	0	-	-	-	no	0	0	0	0	2
 release: wrynose (LAYERSERIES_CORENAMES)
+note: 1 layer is on disk but not enabled (not in BBLAYERS), so not indexed and nothing in it applies: meta-legacy

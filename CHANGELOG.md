@@ -7,6 +7,68 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+### Added
+
+- `compare` tool: one variable, or every variable of a recipe that is set differently, across
+  machines, distros or multiconfigs, with the statements that make the difference.
+- `image` tool: a built image's packages by size, why a package is in it (the chain of statements
+  from the image to it), and what changed between two builds, from buildhistory.
+- The tools from the shell: `sous-chef recipe`, `var`, `deps`, `compare`, `overrides`, `search`,
+  `item`, `class`, `layers`, `image`, `pkgdata`, `log`, `sigs`, `scaffold`, `slice` and `status`, with
+  the tools' own arguments as options and no output budget unless `--budget` gives one.
+- On a terminal, commands print aligned, wrapped and coloured tables (`--format table`); into a
+  pipe goes the tab-separated text as before.
+- Notes and errors of a command name the next step as a shell command, not as a tool call.
+- Shell completion with the workspace's recipes, variables, machines, distros, classes and layers:
+  `source <(COMPLETE=bash sous-chef)`, or `zsh`, `fish`, `elvish`, `powershell`.
+- `impact` warns of what would stop the build: a new dependency nothing provides (`zlib-native`
+  needing `busybox-native`), or only a skipped recipe; a removed recipe or package others still need.
+- `impact` tool and `sous-chef impact`: the final values a change changes, for edits that are not
+  written or for the work since a git revision; `--format markdown` for a pull request.
+- `kconfig` tool and command: the configuration fragments a kernel (or BusyBox, U-Boot) merges, in
+  order; what sets a `CONFIG_` option; which options are not in the built `.config` as asked, and
+  why. Says so when a recipe merges no fragments, so that a `.cfg` in `SRC_URI` has no effect.
+- `devicetree` tool and command: the device trees a machine builds, the files one is made of, and
+  every statement that sets a node, with the layer file, the patch or the kernel line it is in.
+  Compiled by `timber-core`.
+- Comprehensions that use the name `d` for their own variable (`'ti/%s' % d for d in ...`, the
+  `KERNEL_DEVICETREE` of beaglebone-yocto) are evaluated.
+- `image --show preview`: what a build of the image would install, without building it, against the
+  last image; `--add` tries a package. A recipe that is not built has its possible libraries listed as
+  `perhaps`.
+- `image --update LAYER=REV`: what moving a layer to another git revision does to an image, without a
+  checkout: packages, versions, newly patched CVEs, licences, `PACKAGECONFIG`, and what would stop the
+  build (names nothing provides, bbappends that match nothing, `LAYERSERIES_COMPAT`).
+- `image --show licenses`: the licences of what an image ships, and what `INCOMPATIBLE_LICENSE` would
+  refuse. `image --show cves`: patched, ignored and open CVEs by recipe, with the CVE report of a build
+  if there is one; `image IMAGE CVE-2026-1234` asks about one. Neither needs a built image.
+- docs/commands.md: every command with examples.
+- `layers` names the layers on disk that are not enabled.
+
+### Changed
+
+- Simple python functions that classes define (`pypi_src_uri(d)`, `go_map_arch(...)`,
+  `xfce_verdir(...)`) are evaluated, from the definition in force: a layer's own version of a class
+  counts. `SRC_URI`, `S` and others of some 780 Python recipes are certain now. More of python's
+  string, list and `os.path` functions are too. What is outside stays marked uncertain.
+- Paths in values (`FILE`, `THISDIR`, `FILESPATH`, `LAYERDIR`) have the layer root as `BBLAYERS`
+  writes it, as BitBake's do, also when it leads through a symlink; `BBMASK` is matched against
+  the same text.
+- A variable that a python library function writes (`oe.utils.make_arch_independent(d)` in
+  `allarch.bbclass`) is marked uncertain: `OVERRIDES`, `DEPENDS` and `FILESPATH` of allarch recipes
+  were wrong without a warning. The functions are read from the layers' own `lib/`.
+- `pkgdata` with only `package` answers as `package_info`, with only `recipe` as `list_pkgs`.
+- `scripts/live-env.sh` and `scripts/differential.sh` work in a locale with a decimal comma.
+- `var` writes `final (uncertain):` when BitBake's value may be another, and one warning for all the
+  anonymous python whose writes cannot be told from its text, instead of one each.
+- `lint --all` no longer reads the table of indexed files once per recipe: 68 s to 44 s on OE-core
+  with meta-openembedded.
+
+### Fixed
+
+- `lint`, `audit` and `index` no longer fail when the reader of a pipe stops early (`sous-chef lint |
+  head`); the exit status is the command's own.
+
 ## [0.1.0] - 2026-11-20
 
 The first release: one Rust binary that serves MCP over stdio for Yocto / OpenEmbedded

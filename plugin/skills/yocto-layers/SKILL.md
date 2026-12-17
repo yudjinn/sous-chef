@@ -18,6 +18,7 @@ and override chain, and it sees layers that `.gitignore` hides from Grep and Glo
 | A class: which file wins, its interface, who inherits it | `class` |
 | Layers, shadowed files, bbappend matches, compatibility | `layers` |
 | Dependencies, reverse dependencies, providers | `deps` |
+| What differs between machines, distros, multiconfigs | `compare` |
 | Convention and release problems | `lint` |
 | New recipe, bbappend, layer, class, `.inc` split; where a change belongs | `scaffold` |
 | Run bitbake, devtool, bitbake-layers (background job) | `bitbake` |
@@ -28,6 +29,10 @@ and override chain, and it sees layers that `.gitignore` hides from Grep and Glo
 | What changed upstream between two revisions, effect on your bbappends | `diff` |
 | Why a task re-ran | `sigs` |
 | Which package ships a file (needs a build) | `pkgdata` |
+| An image: packages, why, licences, CVEs; `preview`; a layer `update` | `image` |
+| What an edit or a branch changes in final values | `impact` |
+| Which kernel config fragments apply, what sets a `CONFIG_` option, why it is not in `.config` | `kconfig` |
+| Device trees built, what sets a node | `devicetree` |
 
 - Answers are pointers `layer:path:A-B`; expand the ones you need with `item`, whose text
   is usable as Edit `old_string`. `+N more` means the answer was cut: the note says how to

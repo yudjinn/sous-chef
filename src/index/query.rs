@@ -530,6 +530,17 @@ pub fn recipe_names_like(index: &Index, q: &str, limit: usize) -> Result<Vec<Str
     collect(index, &sql, &[&pattern], |r| r.get::<_, String>(0))
 }
 
+/// Distinct names of assigned variables that start with `prefix` (case counts), sorted, at
+/// most `limit`. Names built from others (`FILES:${PN}`) are left out. For completion.
+pub fn variable_names(index: &Index, prefix: &str, limit: usize) -> Result<Vec<String>> {
+    let sql = format!(
+        "SELECT DISTINCT base FROM statements WHERE kind = 'assign' \
+         AND substr(base, 1, length(?1)) = ?1 AND instr(base, '$') = 0 \
+         ORDER BY base LIMIT {limit}"
+    );
+    collect(index, &sql, &[&prefix], |r| r.get::<_, String>(0))
+}
+
 /// Distinct class names (stems of indexed `.bbclass` files, any directory) containing `q`,
 /// ASCII case-insensitive, sorted, at most `limit`. For "did you mean" lists.
 pub fn class_names_like(index: &Index, q: &str, limit: usize) -> Result<Vec<String>> {
@@ -553,6 +564,24 @@ pub fn class_names_like(index: &Index, q: &str, limit: usize) -> Result<Vec<Stri
 }
 
 // ---- recipes ----
+
+/// Every recipe file BitBake collects, by layer row id and path.
+pub fn all_recipes(index: &Index) -> Result<Vec<RecipeRow>> {
+    let sql = format!(
+        "SELECT {FILE_COLS} FROM {FILE_FROM} WHERE f.kind = 'bb' AND f.not_collected IS NULL \
+         ORDER BY l.id, f.path"
+    );
+    Ok(collect(index, &sql, &[], |r| file_row(r, 0))?
+        .into_iter()
+        .filter_map(|f| {
+            Some(RecipeRow {
+                pn: f.pn.clone()?,
+                pv: f.pv.clone()?,
+                file: f,
+            })
+        })
+        .collect())
+}
 
 /// Every recipe file whose `PN` is `name`: all versions, all layers. Ordered by layer
 /// priority (highest first), then version (highest first), then layer and path (as

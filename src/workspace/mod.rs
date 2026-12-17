@@ -39,6 +39,12 @@ pub struct Layer {
     pub name: String,
     /// Absolute.
     pub root: PathBuf,
+    /// The root as `BBLAYERS` writes it, expanded, without a trailing `/`: the value BitBake
+    /// gives `LAYERDIR`, so how paths appear in values (`FILE`, `THISDIR`, `FILESPATH`). It
+    /// may lead through a symlink or hold `..`; files are always looked up under `root`
+    /// ([`Workspace::real_path`]). The same as `root` without a `bblayers.conf`.
+    #[serde(skip)]
+    pub written: PathBuf,
     /// `BBFILE_COLLECTIONS`
     pub collections: Vec<String>,
     /// `BBFILE_PRIORITY`
@@ -109,7 +115,7 @@ impl Workspace {
                 let b = canonical(&b, "build directory")?;
                 let bb = layers::read_bblayers(&b)?;
                 for u in &bb.unresolved {
-                    eprintln!(
+                    crate::say!(
                         "sous-chef: warning: BBLAYERS entry {u:?} in {} cannot be expanded statically; skipped",
                         b.join("conf/bblayers.conf").display()
                     );
@@ -123,6 +129,7 @@ impl Workspace {
                     });
                 }
                 let mut roots = Vec::with_capacity(bb.layers.len());
+                let mut written = Vec::with_capacity(bb.layers.len());
                 for l in &bb.layers {
                     // BitBake checks relative entries against its working directory.
                     let abs = work_dir.join(l);
@@ -144,9 +151,18 @@ impl Workspace {
                             ),
                         });
                     }
-                    roots.push(canonical(&abs, "layer")?);
+                    let root = canonical(&abs, "layer")?;
+                    written.push(if l.is_absolute() {
+                        l.clone()
+                    } else {
+                        root.clone()
+                    });
+                    roots.push(root);
                 }
-                let found = layers::read_layer_confs_with_corenames(&roots, Some(&bb))?;
+                let mut found = layers::read_layer_confs_with_corenames(&roots, Some(&bb))?;
+                for (l, w) in found.0.iter_mut().zip(written) {
+                    l.written = w;
+                }
                 (Some(b), found)
             }
             None => {
@@ -230,7 +246,7 @@ impl Workspace {
     /// The pointer for an absolute path inside a layer (or the build directory, as the
     /// pseudo-layer `build`). The innermost containing layer wins.
     pub fn loc_for(&self, abs: &Path, lines: LineSpan) -> Option<Loc> {
-        let lexical = normalize(abs);
+        let lexical = self.real_path(abs);
         self.loc_for_normalized(&lexical, lines).or_else(|| {
             let canon = fs::canonicalize(abs).ok()?;
             self.loc_for_normalized(&canon, lines)
@@ -274,6 +290,39 @@ impl Workspace {
             None => return None,
         };
         Some(root.join(&loc.path))
+    }
+
+    /// A path as it appears in a value, with the layer root as `BBLAYERS` writes it
+    /// ([`Layer::written`]), as the path under [`Layer::root`], normalised. Any other path
+    /// is only normalised.
+    pub fn real_path(&self, path: &Path) -> PathBuf {
+        let p = normalize(path);
+        let mut best: Option<(usize, PathBuf)> = None;
+        for l in &self.layers {
+            if l.written == l.root {
+                continue;
+            }
+            let w = normalize(&l.written);
+            if let Ok(rel) = p.strip_prefix(&w) {
+                let n = w.components().count();
+                if best.as_ref().is_none_or(|(m, _)| n > *m) {
+                    best = Some((n, l.root.join(rel)));
+                }
+            }
+        }
+        best.map(|(_, p)| p).unwrap_or(p)
+    }
+
+    /// The reverse of [`Workspace::real_path`]: how BitBake writes the path of a file of a
+    /// layer.
+    pub fn written_path(&self, abs: &Path) -> PathBuf {
+        self.layers
+            .iter()
+            .filter_map(|l| abs.strip_prefix(&l.root).ok().map(|rel| (l, rel)))
+            .max_by_key(|(l, _)| l.root.components().count())
+            .filter(|(l, _)| l.written != l.root)
+            .map(|(l, rel)| l.written.join(rel))
+            .unwrap_or_else(|| abs.to_path_buf())
     }
 
     /// Confinement check: resolves symlinks and requires the result to be inside a layer
@@ -375,7 +424,7 @@ fn canonical(p: &Path, what: &str) -> Result<PathBuf> {
 }
 
 /// Lexical normalisation: drops `.`, applies `..` to the preceding component.
-fn normalize(p: &Path) -> PathBuf {
+pub(crate) fn normalize(p: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in p.components() {
         match c {
@@ -441,6 +490,7 @@ mod tests {
         Layer {
             name: String::new(),
             root: PathBuf::from(root),
+            written: PathBuf::from(root),
             collections: vec![],
             priority: 0,
             compat: vec![],

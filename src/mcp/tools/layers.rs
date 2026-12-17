@@ -2,7 +2,8 @@
 //!
 //! - `list`: one row per indexed layer (the build directory pseudo-layer included) with
 //!   priority, collections, `LAYERSERIES_COMPAT`, `LAYERDEPENDS`, writable, and file counts
-//!   by kind. A note gives the workspace release.
+//!   by kind. A note gives the workspace release, another names the layers on disk that are
+//!   not enabled.
 //! - `shadowed`: one row per file of every recipe or class file name that more than one
 //!   layer provides, the winner first.
 //! - `appends`: one row per bbappend and recipe it applies to (in application order for
@@ -33,6 +34,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::recipe::file_label;
+use crate::audit;
 use crate::error::Result;
 use crate::index::Index;
 use crate::index::query::{self, FileRow, StatementFilter};
@@ -126,7 +128,62 @@ fn list(index: &Index, ctx: &Ctx) -> Result<Table> {
         ]);
     }
     t.note(&format!("release: {}", ctx.workspace.release.describe()));
+    if let Some(n) = not_enabled_note(&ctx.config.work_dir, &ctx.workspace) {
+        t.note(&n);
+    }
     Ok(t)
+}
+
+/// At most this many layers are named by [`not_enabled_note`].
+const MAX_NOT_ENABLED: usize = 12;
+
+/// The layers on disk that `BBLAYERS` does not list: those the audit finds under the
+/// project directory ([`audit::find_layers`]), and those next to an enabled layer
+/// (`meta-openembedded/meta-python` beside an enabled `meta-oe`). Without a build directory
+/// there is no `BBLAYERS`, so nothing to say.
+fn not_enabled_note(work_dir: &Path, ws: &Workspace) -> Option<String> {
+    ws.build_dir.as_ref()?;
+    let root = std::fs::canonicalize(work_dir).ok()?;
+    let mut found: BTreeSet<PathBuf> = audit::find_layers(&root, ws)
+        .into_iter()
+        .filter(|l| l.enabled.is_none())
+        .map(|l| l.root)
+        .collect();
+    let parents: BTreeSet<&Path> = ws.layers.iter().filter_map(|l| l.root.parent()).collect();
+    for entry in parents
+        .into_iter()
+        .filter_map(|p| std::fs::read_dir(p).ok())
+        .flat_map(|d| d.flatten())
+    {
+        if entry.path().join("conf/layer.conf").is_file()
+            && let Ok(p) = std::fs::canonicalize(entry.path())
+            && !ws.layers.iter().any(|l| l.root == p)
+        {
+            found.insert(p);
+        }
+    }
+    if found.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = found
+        .iter()
+        .take(MAX_NOT_ENABLED)
+        .map(|p| p.strip_prefix(&root).unwrap_or(p).display().to_string())
+        .collect();
+    let more = match found.len().saturating_sub(MAX_NOT_ENABLED) {
+        0 => String::new(),
+        n => format!(" (+{n} more)"),
+    };
+    Some(format!(
+        "note: {} on disk but not enabled (not in BBLAYERS), so not indexed and nothing in {} applies: {}{more}",
+        if found.len() == 1 {
+            "1 layer is".to_string()
+        } else {
+            format!("{} layers are", found.len())
+        },
+        if found.len() == 1 { "it" } else { "them" },
+        names.join(", ")
+    ))
 }
 
 fn shadowed(index: &Index, ctx: &Ctx) -> Result<Table> {

@@ -341,7 +341,7 @@ pub fn resolve_selected_variant_in(
 
 /// The evaluation target of a recipe file, or of its class-extended variant
 /// (`virtual:<word>:<layer>:<path>`, see `eval::variant`).
-pub use views::{addtask_locs, task_names};
+pub use views::{SourceFile, addtask_locs, cve_reports, cve_rules, source_files, task_names};
 
 pub fn eval_label(recipe: &RecipeRow, variant: Option<&ClassExtend>) -> String {
     match variant {
@@ -806,7 +806,7 @@ fn summary(
     let machine = ds.value("MACHINE").map(|v| v.text).unwrap_or_default();
     let distro = ds.value("DISTRO").map(|v| v.text).unwrap_or_default();
     t.note(&format!(
-        "note: key values are evaluated for MACHINE={machine} DISTRO={distro} (static replay of the configuration, classes, recipe and bbappends; only allowlisted python helpers evaluated); use var for the full history"
+        "note: key values are evaluated for MACHINE={machine} DISTRO={distro} (static replay of the configuration, classes, recipe and bbappends; only simple python evaluated); use var for the full history"
     ));
     // (`run` adds the not-collected note for every static view itself.)
     for n in ds
@@ -953,13 +953,14 @@ mod views {
         let machine = ds.value("MACHINE").map(|v| v.text).unwrap_or_default();
         let distro = ds.value("DISTRO").map(|v| v.text).unwrap_or_default();
         t.note(&format!(
-            "note: evaluated for MACHINE={machine} DISTRO={distro} (static replay of the configuration, classes, recipe and bbappends; only allowlisted python helpers evaluated)"
+            "note: evaluated for MACHINE={machine} DISTRO={distro} (static replay of the configuration, classes, recipe and bbappends; only simple python evaluated)"
         ));
         let notes = ds.replay();
         for n in &notes.target_notes {
             t.note(n);
         }
         let mut other = 0usize;
+        let mut opaque = Vec::new();
         for a in &notes.anonymous {
             let named: Vec<&str> = a
                 .sets
@@ -968,10 +969,7 @@ mod views {
                 .filter(|b| vars.contains(b))
                 .collect();
             if a.opaque {
-                t.note(&format!(
-                    "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so {what}",
-                    a.loc
-                ));
+                opaque.push(a);
             } else if !named.is_empty() {
                 let mut named = named;
                 named.dedup();
@@ -983,6 +981,9 @@ mod views {
             } else {
                 other += 1;
             }
+        }
+        if let Some(w) = crate::mcp::tools::var::opaque_warning(&opaque, what) {
+            t.note(&w);
         }
         if other > 0 {
             let functions = if other == 1 {
@@ -1239,9 +1240,11 @@ mod views {
     /// counted in `outside` and not probed.
     fn find(ws: &Workspace, sp: &SearchPath, rel: &str, outside: &mut usize) -> Found {
         let probe = |p: &Path, outside: &mut usize| -> Option<Found> {
-            match ws.confine(p) {
-                Ok(c) if c.is_dir() => Some(Found::Dir(p.to_path_buf())),
-                Ok(c) if c.exists() => Some(Found::File(p.to_path_buf())),
+            // Values write a layer's path as `BBLAYERS` does.
+            let p = ws.real_path(p);
+            match ws.confine(&p) {
+                Ok(c) if c.is_dir() => Some(Found::Dir(p)),
+                Ok(c) if c.exists() => Some(Found::File(p)),
                 Ok(_) => None,
                 Err(_) => {
                     *outside += 1;
@@ -1365,6 +1368,66 @@ mod views {
             }
         }
         (out, python, shadowed)
+    }
+
+    /// An active `SRC_URI` entry, with the file or directory a `file://` one names.
+    #[derive(Debug, Clone)]
+    pub struct SourceFile {
+        pub word: String,
+        pub scheme: String,
+        /// The URL without scheme and parameters.
+        pub path: String,
+        pub params: Vec<(String, String)>,
+        /// Where a `file://` entry is found.
+        pub found: Option<PathBuf>,
+        pub is_dir: bool,
+        pub patch: bool,
+        pub loc: Option<Loc>,
+    }
+
+    impl SourceFile {
+        pub fn param(&self, key: &str) -> Option<&str> {
+            self.params
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.as_str())
+        }
+    }
+
+    /// The active entries of `SRC_URI`, in order, and whether some part of the list or of the
+    /// search path depends on python that was not evaluated.
+    pub fn source_files(ws: &Workspace, ds: &DataStore) -> (Vec<SourceFile>, bool) {
+        let (entries, mut python, _) = entries(ds);
+        let sp = search_path(ds);
+        python |= sp.as_ref().is_some_and(|s| s.python);
+        let mut outside = 0;
+        let files = entries
+            .into_iter()
+            .filter(|e| e.state == "active")
+            .filter_map(|e| {
+                let uri = parse_uri(&e.word)?;
+                let hit = match &sp {
+                    Some(sp) if uri.scheme == "file" => find(ws, sp, &uri.path, &mut outside),
+                    _ => Found::Missing,
+                };
+                let (found, is_dir) = match hit {
+                    Found::File(p) => (Some(p), false),
+                    Found::Dir(p) => (Some(p), true),
+                    Found::Missing => (None, false),
+                };
+                Some(SourceFile {
+                    patch: uri.is_patch() && !is_dir,
+                    word: e.word,
+                    scheme: uri.scheme,
+                    path: uri.path,
+                    params: uri.params,
+                    found,
+                    is_dir,
+                    loc: e.loc,
+                })
+            })
+            .collect();
+        (files, python)
     }
 
     pub fn sources(ws: &Workspace, ds: &DataStore) -> Result<Table> {
@@ -1985,7 +2048,7 @@ mod views {
     /// The CVE rules of the workspace's release (the release table), and a note when the
     /// `lib/oe/cve_check.py` of the first layer (in `BBLAYERS` order) that has one, read
     /// through `Workspace::confine`, implements other rules.
-    fn cve_rules(ws: &Workspace) -> (crate::bitbake::cve::CveRules, Option<String>) {
+    pub fn cve_rules(ws: &Workspace) -> (crate::bitbake::cve::CveRules, Option<String>) {
         use crate::bitbake::cve::CveRules;
         let release = ws.release.release;
         let rules = CveRules::for_release(release);
@@ -2059,7 +2122,7 @@ mod views {
     /// "${DEPLOY_DIR}/cve"`), the same under every `<build>/tmp*/deploy`, the summary
     /// `${LOG_DIR}/cve/cve-summary.json`, and `sbom-cve-check-recipe`'s
     /// `${DEPLOY_DIR_IMAGE}/${PN}-recipe-sbom.sbom-cve-check.yocto.json`.
-    fn cve_reports(ws: &Workspace, ds: &DataStore, pn: &str) -> Vec<PathBuf> {
+    pub fn cve_reports(ws: &Workspace, ds: &DataStore, pn: &str) -> Vec<PathBuf> {
         let static_path = |v: Option<crate::eval::Value>| -> Option<String> {
             let v = v?;
             (!v.unevaluated_python && v.unresolved.is_empty() && v.text.starts_with('/'))

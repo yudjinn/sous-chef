@@ -326,9 +326,10 @@ fn overrides_and_values_per_machine() {
 
 #[test]
 fn values_computed_from_file() {
+    // The layer roots as BBLAYERS writes them (`${TOPDIR}/../meta-core`), as BitBake has them.
     let fx = fixture();
     let ds = eval(&fx, &target(Some("hello"), None));
-    let root = fx.ws.layer("meta-core").unwrap().root.clone();
+    let root = fx.ws.layer("meta-core").unwrap().written.clone();
     let recipe = root.join("recipes-core/hello/hello_1.1.bb");
     assert_eq!(ds.value("FILE").unwrap().text, recipe.to_string_lossy());
     assert_eq!(ds.value("PN").unwrap().text, "hello");
@@ -345,13 +346,13 @@ fn values_computed_from_file() {
         .ws
         .layer("meta-mine")
         .unwrap()
-        .root
+        .written
         .join("recipes-core/hello/hello");
     let vendor = fx
         .ws
         .layer("meta-vendor")
         .unwrap()
-        .root
+        .written
         .join("recipes-core/hello/hello");
     assert_eq!(
         ds.value("FILESEXTRAPATHS").unwrap().text,
@@ -370,6 +371,7 @@ fn values_computed_from_file() {
 }
 
 #[test]
+// The layer roots as BBLAYERS writes them (`${TOPDIR}/../meta-core`), as BitBake has them.
 fn layer_confs_see_their_own_layerdir() {
     let fx = fixture();
     let ds = eval(&fx, &target(None, None));
@@ -377,7 +379,7 @@ fn layer_confs_see_their_own_layerdir() {
         .ws
         .layers
         .iter()
-        .map(|l| l.root.to_string_lossy().to_string())
+        .map(|l| l.written.to_string_lossy().to_string())
         .collect();
     let build = fx
         .ws
@@ -659,7 +661,7 @@ fn unfollowed_references_are_recorded() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("refs_1.0.bb"),
-            "require missing.inc\ninclude also-missing.inc\ninclude ${@os.path.basename('x')}.inc\n\
+            "require missing.inc\ninclude also-missing.inc\ninclude ${@os.path.abspath('x')}.inc\n\
              require ${NOT_SET}.inc\ninherit nosuchclass\ninherit autotoolsish autotoolsish\n\
              require refs_1.0.bb\nrequire self.inc\n",
         )

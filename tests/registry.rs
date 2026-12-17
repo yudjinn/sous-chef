@@ -38,6 +38,7 @@ fn tool_registry_matches_docs() {
         "class",
         "layers",
         "deps",
+        "compare",
         "lint",
         "scaffold",
         "bitbake",
@@ -48,6 +49,10 @@ fn tool_registry_matches_docs() {
         "diff",
         "sigs",
         "pkgdata",
+        "image",
+        "impact",
+        "kconfig",
+        "devicetree",
     ];
     let registered: Vec<_> = sous_chef::mcp::TOOLS.iter().map(|t| t.name).collect();
     assert_eq!(registered, expected);

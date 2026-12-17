@@ -6,9 +6,14 @@
 pub mod audit;
 pub mod bitbake;
 pub mod class;
+pub mod compare;
 pub mod deps;
+pub mod devicetree;
 pub mod diff;
+pub mod image;
+pub mod impact;
 pub mod item;
+pub mod kconfig;
 pub mod layers;
 pub mod lint;
 pub mod log;

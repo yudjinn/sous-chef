@@ -305,8 +305,10 @@ the value exactly as before:
 - `code` has no `${VAR}` reference left, and no expression of the same pass has an
   unterminated string (the swallowed `SyntaxError` above);
 - `code` parses in this subset, and nothing else: string literals `'...'` / `"..."` with
-  the escapes `\\ \' \" \n \t` (no prefix, no triple quote, no implicit concatenation);
-  decimal integers; `True` / `False` / `None`; list displays `[a, b]`; the name `d` (only
+  the escapes `\\ \' \" \n \t` (prefixes `r` and `f` only, no triple quote, no implicit
+  concatenation);
+  decimal integers; `True` / `False` / `None`; list displays `[a, b]`, tuples, `[x for x in y if z]` with one `for`, also as
+  the only argument of a call; the name `d` (only
   as an argument, or as `d.getVar` / `d.getVarFlag` / `d.expand`); calls of the allowlisted
   helpers below and of `len`, `bool` and `int` (positional only, as in python; `int` of an
   integer, a boolean, or a string that is an optional sign and ASCII digits only: python's
@@ -314,19 +316,24 @@ the value exactly as before:
   rejected), with positional and keyword arguments bound as python binds
   them to the helper's signature; `a + b` (strings, lists); `a % b` with the conversions
   `%s`, `%d` (of an integer) and `%%` only, `b` a single value or a tuple (needed by OE-core's
-  arm tune python, see "Corpus" below); `a if c else b`; `and` / `or` (returning an
+  arm tune python, see "Corpus" below), also f-strings whose fields have no conversion or
+  format; `a - b` (integers); `a if c else b`; `and` / `or` (returning an
   operand, as python does) / `not`; one `==`, `!=`, `in` or `not in` per comparison (no
   chain), and `<`, `<=`, `>`, `>=` between integers or booleans only (kirkstone / scarthgap
   `EXTENDPE`: `['','${PE}_'][int(d.getVar('PE') or 0) > 0]`); `-` before an integer literal; `x[i]` on a list by an integer (negative counted
-  from the end) or a boolean (`['', 'x:'][cond]`); a slice `x[a:b]` (no step) of a list or a
+  from the end) or a boolean (`['', 'x:'][cond]`); a slice `x[a:b]` (of those with a step only `x[::-1]`) of a list, tuple or
   string, its bounds integers, booleans or `None`, with python's clamping (`util-linux.inc`'s
   `'.'.join(d.getVar('PV').split('.')[0:2])`); the string methods `split()` /
   `split(sep)`, `strip()` / `strip(chars)`, `replace(old, new)`, `startswith(s)`,
-  `endswith(s)`, `lower()` / `upper()` (ASCII text only), `sep.join(list or str)`.
-  Rejected, whatever else the expression holds: any other name (`os`, `bb.parse`,
-  `oe.types`, class-defined functions other than the allowlisted ones (below, checked by their text), a bare variable name), attribute or method,
-  `lambda`, comprehensions, generators, a slice with a step, `%` with anything else, f-strings, byte
-  strings, `is`, an order comparison of anything but integers, arithmetic;
+  `endswith(s)` (a tuple too), `lower()` / `upper()` (ASCII text only), `sep.join(list or str)`,
+  `lstrip`, `rstrip`, `rsplit`, `split(sep, n)`, `partition`, `rpartition`, `find`, `count`,
+  `removeprefix`, `removesuffix`, `isdigit`, `'{}'.format(...)`; `str`, `any`, `all`, `list`,
+  `sorted` (strings); `x is None`; `os.path.join`, `normpath`, `basename`, `dirname`, `isabs`
+  (string operations only); `bb.data.inherits_class(klass, d)`; calls of functions the classes
+  define ("Class functions interpreted" below).
+  Rejected: any other name (`bb.parse`, `oe.types`, a bare variable name), attribute or method,
+  `lambda`, dictionaries, any other step or comprehension, `%` with anything else, byte
+  strings, any other `is`, an order comparison of anything but integers, other arithmetic;
 - every value it reads is **certain**: `d.getVar('X')` of a value that holds python left
   unevaluated, an undefined `${VAR}`, an uncertain override decision, a variable anonymous
   python or a handler sets, or one a file reached through an uncertain reference sets,
@@ -394,9 +401,8 @@ replay records the last `def` of it the parse executed (`ReplayNotes::class_defs
 whether its text, read back from the file (trailing blank lines and `\r` aside), is the
 verified one; a call is evaluated only then, with the semantics below and the reads in
 python's order (so a read that is not certain stops only where python needs it). Any other
-definition, or none, leaves the expression unevaluated and the note names the reason ("...
-is defined at <loc> with a text other than the verified one", "... is not defined in this
-parse"). `inherits_class` is answered from the replay's `__inherit_cache` only when no
+definition is interpreted (next section); with none the expression stays unevaluated and the
+note says so ("... is not defined in this parse"). `inherits_class` is answered from the replay's `__inherit_cache` only when no
 reference that could inherit a class (an `inherit`, `inherit_defer`, `INHERIT` word, or an
 `include` / `require` outside a `.conf`) was left unfollowed for python or undefined
 variables, or followed with an uncertain value; otherwise the call stops as uncertain. The
@@ -410,8 +416,8 @@ BitBake (`get_base_dep` returns the text `${BASE_DEFAULT_DEPS}`).
 | `get_base_dep(d)` | `classes-global/base.bbclass` | kirkstone, scarthgap, Wrynose | `d.getVar('INHIBIT_DEFAULT_DEPS', False)` (unexpanded) truthy: `""`, else the text `${BASE_DEFAULT_DEPS}`. Decided from the expanded value: unset means the unexpanded one is unset, non-empty means it is non-empty (expansion and `:remove` act only on a value that is there); an empty expanded value is not evaluated. |
 | `gettext_dependencies(d)` | `classes-recipe/gettext.bbclass` | kirkstone, scarthgap, Wrynose | `INHIBIT_DEFAULT_DEPS` truthy and not `inherits(d, 'cross-canadian')`: `""`; `USE_NLS == 'no'`: `gettext-minimal-native`; else `gettext-native`. |
 | `gettext_oeconf(d)` | `classes-recipe/gettext.bbclass` | kirkstone, scarthgap, Wrynose | `USE_NLS == 'no'`: `--disable-nls`; `INHIBIT_DEFAULT_DEPS` truthy and not cross-canadian: `--disable-nls`; else `--enable-nls`. |
-| `gnome_verdir(v)` | `classes-recipe/gnomebase.bbclass` | kirkstone, scarthgap, Wrynose | `".".join(v.split(".")[:-1]) or v` on a string. The recipes' own redefinitions (`gcr`: `[:2]`; `libgudev`: `return v`) are other texts: not evaluated. |
-| `map_kernel_arch(a, d)` | `classes-recipe/kernel-arch.bbclass` | scarthgap, Wrynose (kirkstone's has no `loongarch` line: other text, not evaluated) | `valid_archs` read first (unset raises); the `re.match` patterns in order, reproduced as string tests (anchored at the start, `$` at the end; an `a` holding a newline is not evaluated): `(i.86\|athlon\|x86.64)$` `x86`, `arceb$` `arc`, `armeb$` `arm`, the four `aarch64` forms `arm64`, `loongarch(32\|64\|)$` `loongarch`, `mips(isa\|)(32\|64\|)(r6\|)(el\|)$` `mips`, prefix `mcf` `m68k`, `riscv(32\|64\|)(eb\|)$` `riscv`, prefix `ppc` / `powerpc` `powerpc`, `sh(3\|4)$` `sh`, prefix `bfin` `blackfin`, prefix `microblazeeb` / `microblazeel` `microblaze`, a word of `valid_archs` itself; else `a` when `TARGET_OS` does not start with `linux`, and otherwise the function calls `bb.error` and returns `None`: not evaluated. |
+| `gnome_verdir(v)` | `classes-recipe/gnomebase.bbclass` | kirkstone, scarthgap, Wrynose | `".".join(v.split(".")[:-1]) or v` on a string. The recipes' own redefinitions (`gcr`: `[:2]`; `libgudev`: `return v`) are other texts: interpreted. |
+| `map_kernel_arch(a, d)` | `classes-recipe/kernel-arch.bbclass` | scarthgap, Wrynose (kirkstone's has no `loongarch` line: another text) | `valid_archs` read first (unset raises); the `re.match` patterns in order, reproduced as string tests (anchored at the start, `$` at the end; an `a` holding a newline is not evaluated): `(i.86\|athlon\|x86.64)$` `x86`, `arceb$` `arc`, `armeb$` `arm`, the four `aarch64` forms `arm64`, `loongarch(32\|64\|)$` `loongarch`, `mips(isa\|)(32\|64\|)(r6\|)(el\|)$` `mips`, prefix `mcf` `m68k`, `riscv(32\|64\|)(eb\|)$` `riscv`, prefix `ppc` / `powerpc` `powerpc`, `sh(3\|4)$` `sh`, prefix `bfin` `blackfin`, prefix `microblazeeb` / `microblazeel` `microblaze`, a word of `valid_archs` itself; else `a` when `TARGET_OS` does not start with `linux`, and otherwise the function calls `bb.error` and returns `None`: not evaluated. |
 | `map_uboot_arch(a, d)` | `classes-recipe/kernel-arch.bbclass` | kirkstone, scarthgap, Wrynose | prefix `ppc` / `powerpc`: `ppc`; `i.86$`: `x86`; else `a`. |
 
 Checked: every expected value in `pyexpr.rs`'s tests (`class_functions`,
@@ -419,8 +425,37 @@ Checked: every expected value in `pyexpr.rs`'s tests (`class_functions`,
 with a datastore stub; `tests/eval_classfn.rs` runs them through the replay with the
 definitions copied into `tests/fixtures/classfn/realdefs.bbclass`. Rejected: busybox's
 `features_to_busybox_conf` / `_del` (recipe code, `busybox.inc`; pure, but built on a nested
-helper mutating lists: not added), `gnome_verdir`'s recipe variants, functions reading the
-host or files (as listed below).
+helper mutating lists: not added), functions reading the host or files (as listed below).
+
+#### Class functions interpreted
+
+Every other function the classes define is run from **the text of the definition in force**
+(`src/eval/pydef.rs`): the last `def` of the name the parse executed, read from the file it
+is in. No function is known by name and nothing is copied from OE-core, so a layer that brings
+its own version of a class gets the values its version gives.
+
+- **Statements**: assignment to a name, a tuple of names or a list item; `+=`;
+  `x.append(v)`, `x.extend(v)`; `if` / `elif` / `else`; `for` (no `else`) with `break` and
+  `continue`; `return`, `pass`, docstrings, comments, `import` of `re`, `os`, `bb`, `oe`.
+  Expressions are those above plus the function's local names and `re.sub(pattern, repl, s)` for
+  ASCII text and patterns that python and Rust's `regex` read alike. Anything else (`try`,
+  `while`, `with`, `raise`, `lambda`, a nested `def`, `open`) stops the evaluation only when it
+  is reached: a `raise` for an unknown architecture does no harm for a known one. `global` and
+  `yield` refuse the whole function.
+- **Lists**: values are copies here, references in python. A list changed in place while
+  another name, list, call or loop may hold the same one is not evaluated.
+- **Bounds**: 12 nested calls, 50,000 steps per evaluation, 1 MiB per value.
+- **Which definition**: not certain, so not evaluated, when a file that was not read, or was
+  read through an uncertain value, could define the name again. A `.conf` file cannot.
+- What the function reads must be certain, as above. When it stops, the value is flagged and
+  the note names the construct and the function (``  `try` in pypi_package()``).
+
+Checked against CPython: `tests/fixtures/pyexpr/defs.py` (made-up functions for every statement,
+and for what must be refused) is part of the oracle below. `live_defs` of
+`tests/pyexpr_oracle.rs` with `tests/fixtures/pyexpr/defs_check.py` calls every class function of
+whole layers with many values and lets python repeat those that were evaluated: of the 459
+functions of OE-core and meta-openembedded (Wrynose) 119 give a value for some input, 31,375
+calls, none different (2026-12-16). The rest mostly read files, run programs or write variables.
 
 Not evaluated: `oe.utils.set_intersect` (it returns `" ".join(val1 & val2)`, a set of
 several strings in python's hash order: COMBINED_FEATURES stays flagged), and every other
@@ -433,8 +468,7 @@ and only from `sous-chef.toml [build_host]`, never from the host sous-chef runs 
 that open files of the sysroot or the kernel build directory, `bb.fetch.get_checksum_file_list`,
 `oe.utils.get_host_gcc_version`. Functions a class defines with `def`
 (`meson_array`, `systemd_filter_services`, `all_multilib_tune_values`, ...) are metadata
-code and are not interpreted, apart from the allowlisted class functions above, checked by
-their text. `bb.parse.vars_from_file` (`PN`, `PV` from the
+code: interpreted as far as "Class functions interpreted" goes. `bb.parse.vars_from_file` (`PN`, `PV` from the
 file name) is computed by the replay itself ("Replay").
 
 **Corpus** (the `${@...}` of OE-core, meta-arm and meta-kiss* in the live workspace, lines
@@ -459,9 +493,9 @@ decides `PACKAGE_ARCH` and so every target recipe's `WORKDIR`, `S`, `B`, `T` and
 
 **Checked against the real helpers**: `tests/fixtures/pyexpr/oracle.tsv`, written by
 `tests/fixtures/pyexpr/oracle.py` with BitBake 2.18's `lib/bb` and OE-core Wrynose's
-`meta/lib` imported, runs 146 expressions over 114 pairs of values (unset, empty, spaces and
-tabs, `Yes`, `0`, versions, ...): of the 14,062 cases where python succeeds sous-chef
-evaluates 13,601 with the same `str()` and leaves the rest; where python raises (2,582)
+`meta/lib` imported, runs some 360 expressions over 114 pairs of values (unset, empty, spaces and
+tabs, `Yes`, `0`, versions, ...): of the 36,563 cases where python succeeds sous-chef
+evaluates 32,574 with the same `str()` and leaves the rest; where python raises (4,705)
 sous-chef never evaluates (`tests/pyexpr_oracle.rs`).
 
 **Where it takes effect**: everything that expands a value: `var`, the `recipe` views,
@@ -835,6 +869,14 @@ in all three, for acc-unfollowed (`kiss-image` `DEPENDS` was wrong and unflagged
   (`ReplayNotes::renamable_keys`). A key that is incomplete only because a name is
   certainly unset is not renamed by BitBake either (`d.expand` leaves `${X}`, the key does
   not change): `RDEPENDS:${KERNEL_PACKAGE_NAME}-base` outside kernel recipes flags nothing.
+
+- **Python library functions** (`oe.utils.make_arch_independent(d)` in `allarch.bbclass`): when
+  anonymous python, a `def` it calls, or a handler run during the parse hands `d` to a function
+  of a module in a layer's `lib/`, the names that function writes by literal (and those of the
+  functions of its module it calls) are flagged like the caller's own writes, at the point
+  BitBake runs the caller, so no include or inherit decision depends on them
+  (`Replay::library_writes`). The module is read from the layers as they are; with several
+  copies the writes of each count.
 
 - **Event handlers run during the parse** (`addhandler`; `ast.finalize` fires
   `RecipePreFinalise`, `RecipePreDeferredInherits`, `RecipePostKeyExpansion` and
@@ -1676,8 +1718,12 @@ Checked against BitBake `master` 2026-11 (`lib/bb/cookerdata.py` `parseConfigura
   are not applied" (`ReplayNotes::target_notes`, printed by `var`, `overrides`, `deps` and
   the evaluated `recipe` views).
 
-sous-chef differences (in `replay.rs`): `LAYERDIR` is the canonical layer root, not the
-`BBLAYERS` text. `expandVarref` is done by replacing the reference inside each stored piece
+`LAYERDIR` is the `BBLAYERS` word itself, with only a trailing `/` removed (`cookerdata.py`):
+symlinks and `..` stay, and so they do in `FILE`, `THISDIR`, `FILESPATH` and the paths `BBMASK`
+is searched in. sous-chef keeps that text for values (`Layer::written`) and finds files under
+the resolved root (`Workspace::real_path`). A relative `BBLAYERS` word gives the resolved root.
+
+sous-chef differences (in `replay.rs`): `expandVarref` is done by replacing the reference inside each stored piece
 (value, `??=` default, `:append` / `:prepend` / `:remove` texts) rather than folding the
 appends into the value; final values are the same except where an override variant would
 have been detached. `PN`, `PV`, `BPN`, `FILE_DIRNAME` and `THISDIR` are computed as above
@@ -3593,7 +3639,8 @@ in the live environment:
 ## What the static evaluator cannot do
 
 - `${@python expression}` in values, apart from the pure helpers of "Inline python
-  evaluated statically" (x1) reading certain values
+  evaluated statically" and class functions within "Class functions interpreted", reading
+  certain values
 - anonymous python functions and event handlers (since `acc-overflag` a write whose
   condition is false on static values is known not to happen: "Anonymous python writes
   that cannot happen")
@@ -3821,3 +3868,96 @@ against BitBake's behaviour or output:
 - File-name order: for a longer invalid UTF-8 sequence, that Rust's and Python's decoders
   find the same invalid bytes (both follow the Unicode "maximal subpart" rule; not
   separately checked).
+
+## Images
+
+What the `image` tool relies on (OE-core Wrynose `1dc4b90`).
+
+- **What is asked for.** `classes-recipe/image.bbclass`: `PACKAGE_INSTALL ?= "${IMAGE_INSTALL}
+  ${ROOTFS_BOOTSTRAP_INSTALL} ${FEATURE_INSTALL}"`; `FEATURE_INSTALL` is the words of
+  `FEATURE_PACKAGES_<f>` for each word `f` of `IMAGE_FEATURES` without the `[optional]` flag
+  (`lib/oe/packagegroup.py` `required_packages`); those with it go to `FEATURE_INSTALL_OPTIONAL`
+  and so to `PACKAGE_INSTALL_ATTEMPTONLY`. `LINGUAS_INSTALL` is installed too (the class adds it
+  to the image's `RDEPENDS`). `IMAGE_FEATURES` gets `EXTRA_IMAGE_FEATURES` in `bitbake.conf`.
+- **What was installed.** `classes-recipe/rootfs-postcommands.bbclass` `write_image_manifest`
+  writes `format_pkg_list(pkgs, "ver")` (`lib/oe/utils.py`: `<package> <arch> <version>` per
+  line, sorted, runtime names) to `IMAGE_MANIFEST`, deployed as
+  `${DEPLOY_DIR_IMAGE}/${IMAGE_LINK_NAME}.manifest`.
+- **Why.** The package manager resolves `RDEPENDS` and `RRECOMMENDS` as `do_package` left them
+  (runtime names after `runtime_mapping_rename`, shared-library dependencies added), which is
+  what the package data records. Complementary packages (`IMAGE_INSTALL_COMPLEMENTARY`) are
+  matched by glob after that and depend on nothing that names them.
+- **Features.** The anonymous python of `image.bbclass` takes the words of
+  `IMAGE_FEATURES_REPLACES_<f>` out of `IMAGE_FEATURES` for each feature `f`.
+- **What is recorded and what is written.** Of 5,038 packages of 97 recipes (the build of
+  `core-image-minimal`, qemux86-64), every `RDEPENDS` and `RRECOMMENDS` the evaluated recipes name is in
+  the package data. The package data has more: with a version, the packages of shared libraries; without
+  one, what classes add (`update-rc.d`, the provider of `update-alternatives`), and for `-dev`, `-dbg` and
+  split packages the packages of the same kind. Nothing is added to a package group, which has no files.
+- **After installing** (`lib/oe/rootfs.py`, `lib/oe/package_manager`). Complementary packages are asked for
+  with their `RDEPENDS` only; a pattern is tried with the package's name, its name in the recipe and
+  the recipe's. `run-postinsts` is removed when no script waits for the first boot: `dnf` removes
+  what only it needed too, `opkg` and `apt` do not. With `read-only-rootfs` (not with
+  `read-only-rootfs-delayed-postinsts`) the packages of `ROOTFS_RO_UNNEEDED` are removed.
+- **Over time.** `classes/buildhistory.bbclass` writes, in
+  `${BUILDHISTORY_DIR}/images/${MACHINE_ARCH}/${TCLIBC}/${IMAGE_BASENAME}`,
+  `installed-package-sizes.txt` (`<n>\tKiB\t<package>`, `PKGSIZE` rounded to KiB by
+  `oe-pkgdata-util read-value`) and `image-info.txt` (`IMAGESIZE = <KiB>`, `du -ks` of the root
+  file system), and commits them after the build unless `BUILDHISTORY_COMMIT` is not `"1"`.
+
+## Kernel configuration
+
+What the `kconfig` tool relies on (OE-core Wrynose `1dc4b90`, the `kern-tools` it builds).
+
+- **With `kernel-yocto.bbclass`.** `do_kernel_configme` runs `scc --force -o <meta>:cfg,merge,meta
+  ${includes} $sccs_defconfig $bsp_definition $sccs $patches $KERNEL_FEATURES_FINAL`, so the merge order
+  is: defconfig, BSP definition, `SRC_URI`, `KERNEL_FEATURES`. The tool looks for that text in the
+  class the recipe inherits, and warns when it is not there.
+  - The defconfig is `arch/${ARCH}/configs/${KBUILD_DEFCONFIG}` of the source when that variable is
+    set (one in `SRC_URI` is then dropped), else the `SRC_URI` file with `defconfig` in its path.
+  - The BSP definition is the `.scc` file with both a `define ... ${KMACHINE}` and a
+    `define ... ${LINUX_KERNEL_TYPE}` line. Of several, `spp` takes the second of the sorted list.
+  - The search path is the `type=kmeta` directories, the directories of the `.scc`, `.cfg` and patch
+    files of `SRC_URI`, and two directories of the source. `spp` sorts it by length, longest first.
+  - An `.scc` file is a shell script, but `spp` puts its `include` lines in place first. `include ...
+    nocfg` leaves out the `kconf` lines below it, except `force kconf`. `define` sets the variables
+    the `if` lines test (`KARCH`), from there on.
+  - Fragments are copied to `configs/<branch>/<path below the search directory>`. Two with the same
+    name there are one file, the second; the tool warns.
+  - `LINUX_VERSION_EXTENSION` is appended as `CONFIG_LOCALVERSION` after the merge.
+- **Without it.** `kernel.bbclass` copies `${UNPACKDIR}/defconfig` and looks at no `.cfg`. `busybox.inc`
+  and `u-boot-configure.inc` call `merge_config.sh` with `find_cfgs(d)`: the `.cfg` files of `SRC_URI`, in
+  order.
+- **What takes effect.** `merge_config.sh` writes the last value of each option and runs `make
+  allnoconfig` or `alldefconfig` on it; Kconfig then drops what its dependencies do not allow.
+
+Checked 2026-12-16 against the real tools: for each of the 746 `.scc` files of `yocto-kernel-cache`
+(`yocto-6.18`), `scc` and the tool give the same list (8,584 fragments in 742 of them; both refuse the
+other 4; `tests/kmeta_live.rs`). Not modelled: `as_module`, `# OVERRIDE:` expressions other than
+`$MODULE_OR_Y`; both are warned about.
+
+## Device trees
+
+What the `devicetree` tool relies on (OE-core Wrynose `1dc4b90`, linux-yocto 6.18).
+
+- **Of the kernel.** `kernel-devicetree.bbclass` runs `make <entry>` for each word of
+  `KERNEL_DEVICETREE`; an entry with `/dts/` in it is cut to its file name. The kernel builds
+  `arch/${ARCH}/boot/dts/<name>.dts` (`.dtso` for a `.dtbo`) with `cpp -nostdinc -undef -D__DTS__ -I
+  scripts/dtc/include-prefixes`, then `dtc`. `<name>-dtbs := base.dtb x.dtbo` in the Makefile next to it
+  makes `<name>.dtb` with `fdtoverlay`.
+- **Of other recipes.** `devicetree.bbclass` compiles `DT_FILES` of `DT_FILES_PATH`, or all `.dts` files and
+  overlays there, with the directories of `DT_INCLUDE`. The class puts those in a python `set`, so their
+  order is not fixed; the tool takes them as written. `PREFERRED_PROVIDER_virtual/dtb` names the recipe
+  whose trees go into a FIT image.
+- **Which file.** A `.dts`, `.dtsi`, `.dtso` or `.h` of `SRC_URI` is taken for the file of the same name in the
+  source: recipes copy it there with `subdir=` or in a function, which is not followed.
+- **Which patch.** The result of each hunk is looked up in the file; the lines it added are the patch's. If
+  no hunk is found, the patch is not in that source.
+- **Compiling** is done by `timber-core` (https://github.com/yudjinn/timber), which follows `cpp` and `dtc`.
+  sous-chef gives it only the files that the build's include directories hold.
+
+Checked 2026-12-16 against the real `cpp` and `dtc` 1.7.2: the same nodes, properties, values and order for
+all 3,588 device tree sources and overlays of the kernel (`tests/dts_live.rs`). Of the values shown for
+them, the 2,939,864 that can be compiled alone are those in the tree; 1,146,074 have names or references
+in them, and 10,369 are written by a macro and shown compiled
+(`mcp::tools::devicetree::tests::values_shown_are_those_compiled`).

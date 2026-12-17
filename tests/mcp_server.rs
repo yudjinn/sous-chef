@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
-const TOOLS: [&str; 18] = [
+const TOOLS: [&str; 23] = [
     "recipe",
     "var",
     "overrides",
@@ -31,6 +31,7 @@ const TOOLS: [&str; 18] = [
     "class",
     "layers",
     "deps",
+    "compare",
     "lint",
     "scaffold",
     "bitbake",
@@ -41,6 +42,10 @@ const TOOLS: [&str; 18] = [
     "diff",
     "sigs",
     "pkgdata",
+    "image",
+    "impact",
+    "kconfig",
+    "devicetree",
 ];
 
 struct Session {
