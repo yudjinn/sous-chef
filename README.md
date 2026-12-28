@@ -212,13 +212,13 @@ and [CHANGELOG.md](CHANGELOG.md).
 `x86_64-apple-darwin` and `aarch64-apple-darwin`, and a `SHA256SUMS` file:
 
 ```sh
-tag=v0.1.0 target=x86_64-unknown-linux-gnu    # or aarch64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-apple-darwin
+tag=v0.2.0 target=x86_64-unknown-linux-gnu    # or aarch64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-apple-darwin
 base=https://github.com/yudjinn/sous-chef/releases/download/$tag
 curl -fLO "$base/sous-chef-$tag-$target.tar.gz" -fLO "$base/SHA256SUMS"
 sha256sum --ignore-missing -c SHA256SUMS         # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar -xzf "sous-chef-$tag-$target.tar.gz"
 mkdir -p ~/.local/bin && install "sous-chef-$tag-$target/sous-chef" ~/.local/bin/
-sous-chef --version                              # sous-chef 0.1.0
+sous-chef --version                              # sous-chef 0.2.0
 ```
 
 The macOS binaries are not signed or notarized. A tarball fetched with `curl` carries no
@@ -231,7 +231,7 @@ bundled and compiled in). `cargo install` puts it in `~/.cargo/bin`:
 
 ```sh
 # A release, pinned to the commit its tag points at; the full hash:
-#   git ls-remote https://github.com/yudjinn/sous-chef 'refs/tags/v0.1.0^{}'
+#   git ls-remote https://github.com/yudjinn/sous-chef 'refs/tags/v0.2.0^{}'
 cargo install --locked --git https://github.com/yudjinn/sous-chef --rev <full commit hash> sous-chef
 cargo install --path .        # from a clone
 sous-chef --version
@@ -248,13 +248,13 @@ with this one plugin. Add it pinned to the release whose binary you installed, t
 the plugin:
 
 ```sh
-claude plugin marketplace add yudjinn/sous-chef#v0.1.0
+claude plugin marketplace add yudjinn/sous-chef#v0.2.0
 claude plugin install sous-chef@sous-chef
 ```
 
-(Inside a session: `/plugin marketplace add yudjinn/sous-chef#v0.1.0`, then `/plugin
+(Inside a session: `/plugin marketplace add yudjinn/sous-chef#v0.2.0`, then `/plugin
 install sous-chef@sous-chef`, then `/reload-plugins`.) `claude plugin list` shows
-`sous-chef@sous-chef` with version 0.1.0. To move to a later release, install its binary,
+`sous-chef@sous-chef` with version 0.2.0. To move to a later release, install its binary,
 then `claude plugin marketplace remove sous-chef` and add the marketplace again with the
 new tag (removing the marketplace uninstalls the plugin; install it again). Without `#tag`
 the marketplace follows the repository's default branch, which may need a newer binary than
