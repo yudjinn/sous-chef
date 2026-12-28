@@ -7,6 +7,13 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+The tools (all but `bitbake`) are now shell commands too, and new ones answer what is in an
+image, what a change or a layer update does to it, and what configures a kernel and its device
+trees. Fewer values are uncertain, and some that were wrong without a warning are fixed (see
+Fixed).
+
 ### Added
 
 - `compare` tool: one variable, or every variable of a recipe that is set differently, across
@@ -54,9 +61,6 @@ change tool arguments, output formats and configuration keys.
 - Paths in values (`FILE`, `THISDIR`, `FILESPATH`, `LAYERDIR`) have the layer root as `BBLAYERS`
   writes it, as BitBake's do, also when it leads through a symlink; `BBMASK` is matched against
   the same text.
-- A variable that a python library function writes (`oe.utils.make_arch_independent(d)` in
-  `allarch.bbclass`) is marked uncertain: `OVERRIDES`, `DEPENDS` and `FILESPATH` of allarch recipes
-  were wrong without a warning. The functions are read from the layers' own `lib/`.
 - `pkgdata` with only `package` answers as `package_info`, with only `recipe` as `list_pkgs`.
 - `scripts/live-env.sh` and `scripts/differential.sh` work in a locale with a decimal comma.
 - `var` writes `final (uncertain):` when BitBake's value may be another, and one warning for all the
@@ -66,6 +70,9 @@ change tool arguments, output formats and configuration keys.
 
 ### Fixed
 
+- A variable that a python library function writes (`oe.utils.make_arch_independent(d)` in
+  `allarch.bbclass`) is marked uncertain: `OVERRIDES`, `DEPENDS` and `FILESPATH` of allarch recipes
+  were wrong without a warning. The functions are read from the layers' own `lib/`.
 - `lint`, `audit` and `index` no longer fail when the reader of a pipe stops early (`sous-chef lint |
   head`); the exit status is the command's own.
 
@@ -173,5 +180,6 @@ positives found, 13 fixed before this release. `override/remove-in-recipe` is in
 default because every sampled finding of it was correct but unhelpful on upstream layers;
 `"override/remove-in-recipe" = "warning"` under `[lint.severity]` makes it a warning.
 
-[Unreleased]: https://github.com/yudjinn/sous-chef/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yudjinn/sous-chef/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/yudjinn/sous-chef/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yudjinn/sous-chef/releases/tag/v0.1.0
