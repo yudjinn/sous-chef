@@ -818,18 +818,11 @@ fn summary(
         t.note(n);
     }
     let anon = &ds.replay().anonymous;
-    if anon.iter().any(|a| a.opaque) {
-        t.note("warning: anonymous python changes variables through computed names; any key value may differ");
-    } else if !anon.is_empty() {
-        t.note(&format!(
-            "note: {} anonymous python {} not run; values it changes may differ",
-            anon.len(),
-            if anon.len() == 1 {
-                "function was"
-            } else {
-                "functions were"
-            }
-        ));
+    if anon
+        .iter()
+        .any(|a| a.returns_early.is_none() && a.unseen.iter().any(|u| u.prefix.is_none()))
+    {
+        t.note("warning: anonymous python that is not run may set variables its text does not name; any key value may differ (var says which function)");
     }
     if let Some(n) = render::python_note(python) {
         t.note(&n);
@@ -946,9 +939,9 @@ mod views {
 
     // ---- shared ----
 
-    /// `note: evaluated for MACHINE=.. DISTRO=..` and the warnings about anonymous python
-    /// (stronger for an opaque function) and about references the replay did not follow.
-    /// `vars` are the base names the view shows.
+    /// `note: evaluated for MACHINE=.. DISTRO=..` and the warnings about anonymous python that
+    /// may change what the view shows and about references the replay did not follow.
+    /// `vars` are the base names the view shows; without any, `what` says what may differ.
     fn replay_notes(t: &mut Table, ds: &DataStore, vars: &[&str], what: &str) {
         let machine = ds.value("MACHINE").map(|v| v.text).unwrap_or_default();
         let distro = ds.value("DISTRO").map(|v| v.text).unwrap_or_default();
@@ -960,19 +953,17 @@ mod views {
             t.note(n);
         }
         let mut other = 0usize;
-        let mut opaque = Vec::new();
         for a in &notes.anonymous {
-            let named: Vec<&str> = a
-                .sets
-                .iter()
-                .map(|s| s.split(':').next().unwrap_or(s))
+            // Writes proved not to happen, and those the replay reproduces, are not in
+            // `python_vars` any more.
+            let named: std::collections::BTreeSet<&str> = a
+                .writes()
+                .filter(|w| notes.python_vars.contains(*w))
+                .map(|w| w.split(':').next().unwrap_or(w))
                 .filter(|b| vars.contains(b))
                 .collect();
-            if a.opaque {
-                opaque.push(a);
-            } else if !named.is_empty() {
-                let mut named = named;
-                named.dedup();
+            if a.returns_early.is_none() && !named.is_empty() {
+                let named: Vec<&str> = named.into_iter().collect();
                 t.note(&format!(
                     "warning: anonymous python at {} changes {}; it is not run, so the values shown are the ones before it",
                     a.loc,
@@ -982,25 +973,21 @@ mod views {
                 other += 1;
             }
         }
-        if let Some(w) = crate::mcp::tools::var::opaque_warning(&opaque, what) {
-            t.note(&w);
+        if other > 0 && vars.is_empty() {
+            t.note(&format!(
+                "warning: {other} anonymous python {} not run, so {what}",
+                if other == 1 {
+                    "function was"
+                } else {
+                    "functions were"
+                }
+            ));
         }
-        if other > 0 {
-            let functions = if other == 1 {
-                "function was"
-            } else {
-                "functions were"
-            };
-            if vars.is_empty() {
-                t.note(&format!(
-                    "warning: {other} anonymous python {functions} not run, so {what}"
-                ));
-            } else {
-                t.note(&format!(
-                    "note: {other} anonymous python {functions} not run (none changes {} by name)",
-                    vars.join(", ")
-                ));
-            }
+        if let Some(w) = vars
+            .iter()
+            .find_map(|v| crate::mcp::tools::var::unseen_warning(ds, v))
+        {
+            t.note(&w);
         }
         if !notes.references.is_empty() {
             let n = notes.references.len();

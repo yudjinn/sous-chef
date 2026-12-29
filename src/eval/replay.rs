@@ -85,6 +85,7 @@ use super::datastore::{Content, OpKind, Var, base_of, full_name, split_keyword};
 use super::expand::has_python;
 use super::license;
 use super::skips;
+use super::unseen::{self, Unseen};
 use super::variant::{ClassExtend, VarFilter};
 use super::{DataStore, FileVisit, OpStatus, Overlay, Target, VarOp};
 use crate::error::{Error, Result};
@@ -262,6 +263,11 @@ pub struct AnonPython {
     /// It also changes variables through a computed name, or passes `d` to other code, so
     /// its effect is not known even by name.
     pub opaque: bool,
+    /// The values it may set under a name its text does not give (`eval::unseen`). Empty for
+    /// a function that is `opaque` only because it hands `d` to code that reads it, or
+    /// because it writes flags: every value it changes is in [`AnonPython::writes`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unseen: Vec<Unseen>,
     /// Proved to return at once on this recipe (why), so it writes nothing (`eval::anon`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub returns_early: Option<String>,
@@ -3165,6 +3171,7 @@ impl<'a> Replay<'a> {
             name,
             sets,
             opaque,
+            unseen: Vec::new(),
             returns_early: None,
             entries,
             early_returns: conds.early_returns,
@@ -4460,6 +4467,8 @@ impl Replay<'_> {
         self.nativesdk_anonymous_filter();
         // What the `def` functions anonymous python calls write by name.
         self.def_call_writes();
+        // What they may write besides.
+        self.unseen_writes();
         // Writes of anonymous python whose conditions are false here do not happen.
         self.resolve_anonymous_writes();
         // The writes of the verified functions the replay models, in the order BitBake
@@ -4585,6 +4594,71 @@ impl Replay<'_> {
         self.ds.ovr_cache = OnceLock::new();
     }
 
+    /// What each anonymous function may set under a name that is not recorded for it
+    /// ([`AnonPython::unseen`]).
+    fn unseen_writes(&mut self) {
+        let bodies: Vec<Option<String>> = self
+            .ds
+            .notes
+            .anonymous
+            .iter()
+            .map(|a| self.body_text(&a.loc))
+            .collect();
+        let source = PythonTexts {
+            replay: self,
+            modules: Default::default(),
+        };
+        let mut analysis = unseen::Analysis::new(&source);
+        let mut found: Vec<(BTreeSet<String>, Vec<Unseen>)> = Vec::new();
+        for (a, body) in self.ds.notes.anonymous.iter().zip(&bodies) {
+            let Some(body) = body else {
+                let u = Unseen {
+                    prefix: None,
+                    why: "code that could not be read".into(),
+                };
+                found.push((BTreeSet::new(), vec![u]));
+                continue;
+            };
+            // A name with a part that is not known starts with what comes before it.
+            let expand = |p: &str| {
+                let t = self.ds.expand(p).text;
+                t.split("${").next().unwrap_or_default().to_string()
+            };
+            let bases: BTreeSet<&str> = a.entries.iter().map(|(e, _)| base_of(e)).collect();
+            let (names, mut out) = analysis.function(body);
+            // Set by name in a function further down: flagged like its own writes.
+            let more: BTreeSet<String> = names
+                .iter()
+                .map(|n| base_of(&self.ds.expand(n).text).to_string())
+                .filter(|b| !bases.contains(b.as_str()))
+                .collect();
+            for u in &mut out {
+                u.prefix = u
+                    .prefix
+                    .take()
+                    .map(|p| expand(&p))
+                    .filter(|p| !p.is_empty());
+            }
+            // `'FILES:' + pkg` is recorded as a write of `FILES`.
+            out.retain(|u| {
+                u.prefix
+                    .as_deref()
+                    .is_none_or(|p| !p.contains(':') || !bases.contains(base_of(p)))
+            });
+            found.push((more, out));
+        }
+        let notes = Arc::make_mut(&mut self.ds.notes);
+        for (a, (names, unseen)) in notes.anonymous.iter_mut().zip(found) {
+            a.unseen = unseen;
+            for b in names {
+                a.entries.push((b.clone(), None));
+                a.sets.push(b.clone());
+                notes.python_vars.insert(b);
+            }
+        }
+        self.ds.ovr_cache = OnceLock::new();
+    }
+
     /// The anonymous functions with a model ([`anonmodel`]), in order. Each runs on a copy of
     /// the datastore where only the names earlier functions may still write count as
     /// written by python (a later function cannot change what an earlier one reads); its
@@ -4634,9 +4708,9 @@ impl Replay<'_> {
             let loc = self.ds.notes.anonymous[i].loc.clone();
             let applied = match result {
                 Ok(writes) => {
-                    let mut names: BTreeSet<String> = BTreeSet::new();
+                    // Each is an operation of the history (`anon-python`, with this place),
+                    // which is how an answer shows it.
                     for w in writes {
-                        names.insert(base_of(write_name(&w)).to_string());
                         self.apply_model_write(w, &loc);
                     }
                     let notes = Arc::make_mut(&mut self.ds.notes);
@@ -4656,26 +4730,6 @@ impl Replay<'_> {
                     for c in &covered {
                         if !still.contains(c) && !notes.fixed_python_vars.contains(c) {
                             notes.python_vars.remove(c);
-                        }
-                    }
-                    covered.sort();
-                    covered.dedup();
-                    let what = if names.is_empty() {
-                        "it writes nothing here".to_string()
-                    } else {
-                        format!(
-                            "its writes to {} are reproduced",
-                            names.into_iter().collect::<Vec<_>>().join(", ")
-                        )
-                    };
-                    for c in &covered {
-                        let line = format!(
-                            "note: anonymous python at {loc} is OE-core's verified text ({}), whose writes sous-chef reproduces: {what}",
-                            model.name()
-                        );
-                        let e = notes.var_notes.entry(base_of(c).to_string()).or_default();
-                        if !e.contains(&line) {
-                            e.push(line);
                         }
                     }
                     Applied::Done
@@ -5942,15 +5996,6 @@ fn multilib_provides_filter(body: &str) -> bool {
         && sets_provides_filter(body, "variant, prefixes, d")
 }
 
-/// The variable a model's write changes.
-fn write_name(w: &anonmodel::Write) -> &str {
-    match w {
-        anonmodel::Write::Append(n, _)
-        | anonmodel::Write::Set(n, _)
-        | anonmodel::Write::SetFlag(n, _, _) => n,
-    }
-}
-
 /// The names `body` calls as plain functions (`f(`, not a method `x.f(`, not a `def f(`).
 fn called_names(body: &str) -> BTreeSet<String> {
     static CALL: LazyLock<Option<Regex>> =
@@ -6105,6 +6150,48 @@ fn assigned_prefix(body: &str, name: &str) -> Option<String> {
         return None;
     }
     prefix.filter(|p| !p.is_empty())
+}
+
+/// The texts [`unseen`] follows calls into.
+struct PythonTexts<'a, 'b> {
+    replay: &'a Replay<'b>,
+    modules: std::cell::RefCell<HashMap<String, Vec<Arc<str>>>>,
+}
+
+impl unseen::Source for PythonTexts<'_, '_> {
+    fn metadata_def(&self, name: &str) -> Option<String> {
+        self.replay
+            .body_text(self.replay.ds.notes.def_locs.get(name)?)
+    }
+
+    fn modules(&self, module: &str) -> Vec<Arc<str>> {
+        if let Some(t) = self.modules.borrow().get(module) {
+            return t.clone();
+        }
+        let rel = format!("lib/{}.py", module.replace('.', "/"));
+        let ws = self.replay.ws;
+        let texts: Vec<Arc<str>> = ws
+            .layers
+            .iter()
+            .map(|l| l.root.join(&rel))
+            .filter(|p| p.is_file())
+            .filter_map(|p| fs::read_to_string(ws.confine(&p).ok()?).ok())
+            .map(Arc::from)
+            .collect();
+        self.modules
+            .borrow_mut()
+            .insert(module.to_string(), texts.clone());
+        texts
+    }
+
+    fn words(&self, var: &str) -> Option<Vec<String>> {
+        let ds = &self.replay.ds;
+        match ds.value(var) {
+            None => ds.unset_doubt(var).is_none().then(Vec::new),
+            Some(v) => (!v.unevaluated_python && v.unresolved.is_empty())
+                .then(|| v.text.split_whitespace().map(str::to_string).collect()),
+        }
+    }
 }
 
 /// `(module, function)` of the calls `<module>.<function>(..., d, ...)` of a python body, with

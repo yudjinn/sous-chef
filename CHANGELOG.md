@@ -7,6 +7,20 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+### Changed
+
+- Answers say less around the value. The warning about anonymous python is given only when a
+  function that is not run may set the value under a name its text does not show; sous-chef now
+  follows the datastore into the functions it is handed to, in the layers' classes and python
+  modules. It was on every answer. Notes that did not bear on the answer are gone, and others are
+  shorter: `var PV curl` is 160 bytes instead of 800, and `deps curl` shows 16 of 18 rows in the
+  default budget instead of 2.
+- Values show a run of white space as one space, and are cut at 1000 characters instead of 600.
+
+### Fixed
+
+- A variable that a function sets by name more than one python module away is marked uncertain.
+
 ## [0.2.0] - 2026-12-29
 
 The tools (all but `bitbake`) are now shell commands too, and new ones answer what is in an

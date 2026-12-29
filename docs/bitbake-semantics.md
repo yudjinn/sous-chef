@@ -623,8 +623,8 @@ no uncertain override decision, not in `python_vars`, an unset variable nothing 
 the static value (no earlier write), and every other value its condition read was certain,
 hence written by no anonymous python; the condition was then false. Names an event handler
 or a filter put in `python_vars` (`ReplayNotes::fixed_python_vars`) are never taken out.
-As before, a function that writes through names that cannot be read (`opaque`) gets a
-warning in the tools but does not flag other values. Since acc-unfollowed the proof is not
+A function that writes through names that cannot be read gets a warning in the tools ("What a
+function hides", below) but does not flag other values. Since acc-unfollowed the proof is not
 used for a name a **computed-name value write** may reach: `d.setVar` / `appendVar` /
 `prependVar` / `delVar` / `renameVar` / `setVarFilter` whose first argument is not a string
 literal, in a function not proved to return at once, keeps every name possible, unless the
@@ -634,6 +634,34 @@ argument is a local whose every assignment starts with a string literal (`task =
 Flag writes (`setVarFlag(task, ...)`) change no value. On the three differentials the
 computed-name value writes are `image.bbclass`'s `d.setVar(task, ...)` (`do_image_*`) and
 `base.bbclass`'s wrapper; nothing anon.rs takes out is reached, and no count changed.
+
+### What a function hides
+
+`eval/unseen.rs` finds, for each anonymous function, the **values** it may set under a name its
+text does not give (`AnonPython::unseen`): it follows the datastore `d` through the body.
+
+- `d.setVar` / `appendVar` / `prependVar` / `delVar` / `renameVar` / `setVarFilter`: a literal
+  first argument is a write by name. `'FILES:' + p`, `"do_image_%s" % t` or a local assigned
+  such a text gives the start of the name. Anything else may be any name.
+- `d.setVarFlag` and the other flag writes change no value (`data_smart.py` keeps the flags of a
+  name beside its value), unless the flag is a part of the value (`_defaultval`, `:append`).
+- A call that is given `d` is followed: a `def` of the metadata (the one in force), a function
+  of a layer's `lib/<module>.py` (of every layer that has it), one defined in the body. The names
+  they set by a literal count as writes of the function, and flag the value.
+- Of BitBake's own functions only these are taken to set no value of the metadata:
+  `bb.utils.contains`, `contains_any`, `filter`; `bb.data.inherits_class`, `createCopy`, `expand`;
+  `bb.build.addtask`, `deltask`, `tasksbetween`, `preceedtask`, `listtasks`;
+  `bb.parse.mark_dependency`. `bb.fetch2.Fetch(...)` may set `SRCREV_<name>` (`fetch2/gomod.py`).
+- `siteinfo.bbclass` runs the functions `SITEINFO_EXTRA_DATAFUNCS` names (a BSP layer's hook):
+  they are followed when its value is certain.
+- Every other use of `d` (stored, given to code that is not found, `exec`) may set any name.
+
+Checked by `tests/unseen_live.rs` on every variable of the `bitbake -e` output of the survey's 362
+recipes (732,411 values, OE-core and meta-openembedded on Wrynose): no value that differs because
+of python is without a flag or a warning. 348 of the recipes have no write that may be any name;
+before, each had 6 to 14 functions under the warning. What differs without one is of the host
+(`DEVSHELL`, `BB_HASHSERVE`, `HOSTTOOLS`), and `BBFILES`, to which BitBake adds what
+`BBFILES_DYNAMIC` selects.
 
 ### Anonymous python reproduced exactly (acc-anon-models)
 

@@ -754,8 +754,8 @@ they win over the configured values. A cache entry is keyed by (index file, work
 and reused while every `.conf` keeps its sha256, the set of `.bbclass` paths is the same,
 and every file the configuration pass visited keeps its sha256. Problems in the metadata
 never fail the evaluation: `DataStore::replay() -> &ReplayNotes` has `recipe`, `appends`,
-`layer_name` (`FILE_LAYERNAME`), `anonymous: Vec<AnonPython { loc, via, name, sets, opaque
-}>`, `python_vars`, `references: Vec<RefIssue { loc, via, kind, text, problem: RefProblem
+`layer_name` (`FILE_LAYERNAME`), `anonymous: Vec<AnonPython { loc, via, name, sets, opaque,
+unseen: Vec<Unseen { prefix, why }> }>`, `python_vars`, `references: Vec<RefIssue { loc, via, kind, text, problem: RefProblem
 }>` (`Python`, `Undefined`, `NotFound`, `Cycle`) and `incomplete_keys`. A variable in
 `python_vars` has `unevaluated_python` set on its value. Since `acc-overflag`
 (`eval::anon`, bitbake-semantics.md "Anonymous python writes that cannot happen") a name
@@ -778,10 +778,11 @@ on.
 python by function, python left in a text, an override decision on unknown `OVERRIDES`
 entries, an uncertain reference, a statement not applied, an undefined variable), at the
 variable that carries it with the references that lead there; `var` prints at most three
-(`var::uncertain_notes`, `note: uncertain: ...`). **Tools should warn when
-`anonymous` is not empty, and especially for an entry with `opaque: true` (it changes
-variables through a computed name or hands `d` to other code); this is binding on wave 4's
-`var`, `overrides` and `deps`.** Functions are stored like variables, with flags `func`,
+(`var::uncertain_notes`, `note: uncertain: ...`). **Tools must warn when an entry of
+`anonymous` has an `unseen` write that can reach what they show (`var::unseen_warning`): a
+value set under a name the text does not give. `opaque` is wider (it hands `d` to other code,
+or computes the name it sets a *flag* of) and is for answers about flags; warning of it on
+every value hid the warnings that mattered.** Functions are stored like variables, with flags `func`,
 `python`, `fakeroot`; the stored value is one pointer line per piece (`layer:path:A-B`, or
 `layer:path:A-B -> class_do_x` for an `EXPORT_FUNCTIONS` stub); `DataStore::function(name)
 -> Option<Vec<FunctionPiece { loc, calls }>>` gives the composed pieces, `is_function(name)`.

@@ -870,6 +870,32 @@ impl DataStore {
         out
     }
 
+    /// `name` and the variables its value is made of, by the text of their statements:
+    /// `${X}`, and the words of the strings of inline python (`d.getVar('X')`). A name built
+    /// from parts is there with its parts (`${SRCREV_${n}}`: `SRCREV_`).
+    pub fn names_read(&self, name: &str) -> std::collections::BTreeSet<String> {
+        static NAME: std::sync::LazyLock<Option<regex::Regex>> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r#"\$\{([\w.+/:-]+)|['"]([A-Za-z_][\w:.+/-]*)"#).ok()
+        });
+        let mut seen = std::collections::BTreeSet::new();
+        let mut todo = vec![name.to_string(), "OVERRIDES".to_string()];
+        while let Some(n) = todo.pop() {
+            if !seen.insert(n.clone()) {
+                continue;
+            }
+            for (op, _) in self.history(&n) {
+                for c in NAME.iter().flat_map(|r| r.captures_iter(&op.value)) {
+                    if let Some(m) = c.get(1).or_else(|| c.get(2))
+                        && !seen.contains(m.as_str())
+                    {
+                        todo.push(m.as_str().to_string());
+                    }
+                }
+            }
+        }
+        seen
+    }
+
     /// Why a variable without a value here may have one in BitBake; `None` when it is
     /// certainly unset, as far as the replay knows.
     pub fn unset_doubt(&self, name: &str) -> Option<String> {

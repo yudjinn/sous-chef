@@ -28,7 +28,7 @@ use std::collections::{BTreeSet, HashMap};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::var::{mc_notes, op_snippet, recipe_target_in, replay_notes};
+use super::var::{mc_notes, op_snippet, recipe_target_in, unseen_warning};
 use crate::error::Result;
 use crate::eval::{self, DataStore, OpStatus, Target, VarOp};
 use crate::index::{Index, query};
@@ -105,10 +105,8 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
     for n in super::var::python_eval_notes(&ds.python_log("OVERRIDES")) {
         t.note(&n.replacen("note: python", "note: OVERRIDES: python", 1));
     }
-    for n in replay_notes(&ds, "OVERRIDES") {
-        if n.starts_with("warning: anonymous python") && n.contains("computed names") {
-            t.note(&n);
-        }
+    if let Some(n) = unseen_warning(&ds, "OVERRIDES") {
+        t.note(&n);
     }
     for n in mc_notes(&ds) {
         t.note(&n);

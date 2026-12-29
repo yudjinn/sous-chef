@@ -498,32 +498,16 @@ fn one_variable(
             if flag.is_none() && !s.ds.is_function(n) {
                 v.extend(var::uncertain_notes(&s.ds, n));
             }
-            // The warnings about anonymous python that bear on this variable; those every
-            // value of the recipe carries are summed up below.
-            v.extend(var::replay_notes(&s.ds, n).into_iter().filter(|l| {
-                !s.ds.replay().target_notes.contains(l)
-                    && !l.contains("anonymous python functions were not run")
-                    && !l.contains("anonymous python function was not run")
-                    && !l.contains("variables through computed names")
-            }));
+            // The warnings about anonymous python that bear on this variable.
+            v.extend(
+                var::replay_notes(&s.ds, n)
+                    .into_iter()
+                    .filter(|l| !s.ds.replay().target_notes.contains(l)),
+            );
             v
         })
         .collect();
     merge_notes(&mut t, sides, per_side);
-    let opaque = sides
-        .iter()
-        .flat_map(|s| &s.ds.replay().anonymous)
-        .filter(|a| a.opaque && a.returns_early.is_none())
-        .map(|a| a.loc.to_string())
-        .collect::<BTreeSet<_>>()
-        .len();
-    if opaque > 0 {
-        t.note(&format!(
-            "warning: {opaque} anonymous python function{} variables through computed names and {} not run, so any value may differ (var lists them)",
-            if opaque == 1 { " changes" } else { "s change" },
-            if opaque == 1 { "is" } else { "are" }
-        ));
-    }
     Ok(t)
 }
 

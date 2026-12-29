@@ -19,6 +19,7 @@ pub mod pyexpr;
 pub mod replay;
 pub mod skips;
 pub mod supply;
+pub mod unseen;
 pub mod variant;
 
 pub use anon::NoWrite;
