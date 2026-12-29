@@ -14,7 +14,7 @@ first (a release tarball or `cargo install`, see the top-level README), into a d
 the `PATH` Claude Code is started with, at the same version as the plugin. Then:
 
 ```sh
-claude plugin marketplace add yudjinn/sous-chef#v0.2.0   # the marketplace, pinned to the release tag
+claude plugin marketplace add yudjinn/sous-chef#v0.2.1   # the marketplace, pinned to the release tag
 claude plugin install sous-chef@sous-chef
 ```
 
@@ -85,7 +85,7 @@ sits in `plugin/`.
   path needs `extraKnownMarketplaces` with `path` in settings, which the CLI cannot set), and
   a relative plugin source resolves from that root, so the entry's source is `./plugin`. A
   marketplace added from GitHub is cloned whole (about 10 MB, mostly tests and docs;
-  `--sparse .claude-plugin plugin` limits the checkout). `#v0.2.0` after the
+  `--sparse .claude-plugin plugin` limits the checkout). `#v0.2.1` after the
   repository pins it to a tag; without it, it follows the default branch. The plugin
   version is set in `plugin.json` only (an entry version would be overridden by it, and
   `claude plugin validate` warns when they differ).

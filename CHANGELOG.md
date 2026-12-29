@@ -7,6 +7,40 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+Shorter answers with fewer needless warnings, native values that are certain once a build has
+run, and fixes for values that were wrong without a warning (see Fixed).
+
+### Added
+
+- Without `[build_host]` in `sous-chef.toml`, the build host's `arch` and `os` come from the
+  console logs of earlier builds in the build directory, so native and nativesdk values are
+  certain without configuration once a build has run there. Notes and `status` say where the
+  values are from. Logs that name different hosts are not used. A running server notices a build
+  that ends while it runs.
+
+### Changed
+
+- Answers say less around the value. The warning about anonymous python is given only when a
+  function that is not run may set the value under a name its text does not show; sous-chef now
+  follows the datastore into the functions it is handed to, in the layers' classes and python
+  modules. It was on every answer. Notes that did not bear on the answer are gone, and others are
+  shorter: `var PV curl` is 160 bytes instead of 800, and `deps curl` shows 16 of 18 rows in the
+  default budget instead of 2.
+- Values show a run of white space as one space, and are cut at 1000 characters instead of 600.
+
+### Fixed
+
+- `BBFILES` holds the globs that active `BBFILES_DYNAMIC` entries add, with the statement each is
+  from. They were missing without a warning.
+- `HOSTTOOLS` has the tools OE-core adds for recipes that inherit `testsdk` or `testimage`: python
+  that looks for a class in `BBINCLUDED` read it as empty.
+- `SHELL` and what is built from it (`DEVSHELL`) are marked uncertain: BitBake takes it, like the
+  other variables of its environment, from there before a `?=` applies. `BB_HASHSERVE = "auto"`
+  has a note that BitBake replaces it with the address of the server it starts.
+- A variable that a function sets by name more than one python module away is marked uncertain.
+
 ## [0.2.0] - 2026-12-29
 
 The tools (all but `bitbake`) are now shell commands too, and new ones answer what is in an
@@ -180,6 +214,7 @@ positives found, 13 fixed before this release. `override/remove-in-recipe` is in
 default because every sampled finding of it was correct but unhelpful on upstream layers;
 `"override/remove-in-recipe" = "warning"` under `[lint.severity]` makes it a warning.
 
-[Unreleased]: https://github.com/yudjinn/sous-chef/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yudjinn/sous-chef/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/yudjinn/sous-chef/releases/tag/v0.2.1
 [0.2.0]: https://github.com/yudjinn/sous-chef/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yudjinn/sous-chef/releases/tag/v0.1.0

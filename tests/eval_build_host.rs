@@ -104,6 +104,7 @@ fn host(arch: Option<&str>, os: Option<&str>) -> BuildHost {
     BuildHost {
         arch: arch.map(str::to_string),
         os: os.map(str::to_string),
+        logs: None,
     }
 }
 
@@ -292,4 +293,65 @@ async fn var_names_build_host_in_its_notes() {
             && !out.contains("taken from sous-chef.toml"),
         "{out}"
     );
+}
+
+/// Without `[build_host]`, an earlier build's console log gives the host, and the notes say
+/// so; `[build_host]` wins over it, whole.
+#[test]
+fn an_earlier_build_gives_the_host() {
+    let (_tmp, root) = host_ws();
+    let logs = root.join("build/tmp/log/cooker/qemux86-64");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(
+        logs.join("20260101000000.log"),
+        "Build Configuration:\nBUILD_SYS            = \"aarch64-linux\"\n\n",
+    )
+    .unwrap();
+    let ds = |host: BuildHost| {
+        let mut cfg = ws_config(&root);
+        cfg.build_host = host;
+        let ws = Workspace::discover(&cfg).unwrap();
+        let idx_dir = tempfile::tempdir().unwrap();
+        let mut idx = Index::open_in(idx_dir.path(), &ws).unwrap();
+        idx.refresh(&ws).unwrap();
+        let t = Target {
+            recipe: Some("hosttool".into()),
+            ..Target::default()
+        };
+        eval::evaluate_with(&ConfigCache::new(), &idx, &ws, &t).unwrap()
+    };
+    let from_log = ds(BuildHost::default());
+    assert_eq!(certain(&from_log, "BUILD_ARCH"), "aarch64");
+    assert_eq!(certain(&from_log, "BUILD_OS"), "linux");
+    let notes = &from_log.replay().var_notes["BUILD_ARCH"];
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("taken from the build logs in tmp/log/cooker (arch = \"aarch64\"")),
+        "{notes:?}"
+    );
+    let given = ds(host(Some("x86_64"), None));
+    assert_eq!(certain(&given, "BUILD_ARCH"), "x86_64");
+    flagged(&given, "BUILD_OS");
+}
+
+/// A build that ends while the server runs counts from the next call on; a host once found
+/// stays.
+#[test]
+fn a_build_that_ends_later_is_found() {
+    let (_tmp, root) = host_ws();
+    let ws = Workspace::discover(&ws_config(&root)).unwrap();
+    assert!(ws.host().is_empty());
+    let logs = root.join("build/tmp/log/cooker/m");
+    std::fs::create_dir_all(&logs).unwrap();
+    let write = |name: &str, sys: &str| {
+        let text = format!("Build Configuration:\nBUILD_SYS            = \"{sys}\"\n\n");
+        std::fs::write(logs.join(name), text).unwrap();
+    };
+    write("1.log", "aarch64-linux");
+    ws.look_for_build_host();
+    assert_eq!(ws.host().arch.as_deref(), Some("aarch64"));
+    write("2.log", "x86_64-linux");
+    ws.look_for_build_host();
+    assert_eq!(ws.host().arch.as_deref(), Some("aarch64"));
 }

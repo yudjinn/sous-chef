@@ -180,3 +180,63 @@ async fn python_is_left_out_and_listed() {
     );
     assert!(out.contains("core:${UNSET_DIR}/x/*.bbappend"), "{out}");
 }
+
+/// The configuration's datastore with `text` added to meta-mine's `layer.conf`.
+fn configuration(text: &str) -> (tempfile::TempDir, PathBuf, sous_chef::eval::DataStore) {
+    let (tmp, root) = common::temp_ws();
+    let root = fs::canonicalize(root).unwrap();
+    append_to(&root, "meta-mine/conf/layer.conf", text);
+    let ws = discover(&root).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let mut index = Index::open_in(cache.path(), &ws).unwrap();
+    index.refresh(&ws).unwrap();
+    let ds = sous_chef::eval::evaluate(&index, &ws, &sous_chef::eval::Target::default()).unwrap();
+    (tmp, root, ds)
+}
+
+/// `BBFILES` as `var` shows it: the globs of active entries are appended (`data.appendVar`),
+/// each with the `BBFILES_DYNAMIC` statement it is from.
+#[test]
+fn active_entries_are_appended_to_bbfiles() {
+    use sous_chef::eval::OpKind;
+    let (_tmp, root, ds) = configuration(
+        "BBFILES_DYNAMIC += \"core:${LAYERDIR}/dyn/core/*.bb !absent:${LAYERDIR}/dyn/not/*.bb\"\n\
+         BBFILES_DYNAMIC += \"absent:${LAYERDIR}/dyn/absent/*.bb !core:${LAYERDIR}/dyn/nocore/*.bb \
+         core:${LATER_DIR}/*.bb\"\n",
+    );
+    let v = ds.value("BBFILES").unwrap();
+    let mine = root.join("build/../meta-mine/dyn");
+    let words: Vec<&str> = v.text.split_whitespace().rev().take(3).collect();
+    assert_eq!(
+        words,
+        [
+            "${LATER_DIR}/*.bb",
+            &format!("{}/not/*.bb", mine.display()),
+            &format!("{}/core/*.bb", mine.display()),
+        ]
+    );
+    assert!(!v.text.contains("dyn/absent") && !v.text.contains("dyn/nocore"));
+    let ops: Vec<_> = ds
+        .history("BBFILES")
+        .into_iter()
+        .filter(|(op, _)| op.kind == OpKind::BbfilesDynamic)
+        .collect();
+    assert_eq!(ops.len(), 2, "{ops:?}");
+    assert!(
+        ops[0].0.loc.lines.start < ops[1].0.loc.lines.start,
+        "{ops:?}"
+    );
+}
+
+/// An entry whose condition is not known leaves `BBFILES` marked, not silently short.
+#[test]
+fn an_undecidable_entry_marks_bbfiles() {
+    for text in [
+        "BBFILES_DYNAMIC += \"${@os.getpid()}:${LAYERDIR}/x/*.bb\"\n",
+        "BBFILES_DYNAMIC += \"${LATER}:${LAYERDIR}/x/*.bb\"\n",
+    ] {
+        let (_tmp, _root, ds) = configuration(text);
+        let v = ds.value("BBFILES").unwrap();
+        assert_eq!(v.unresolved, ["BBFILES_DYNAMIC"], "{text}");
+    }
+}

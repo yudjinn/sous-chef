@@ -75,6 +75,11 @@ pub trait Source {
         Err(Stop::Unsupported(format!("the name `{name}`")))
     }
 
+    /// `needle in d.getVar("BBINCLUDED")`; `None` when not certain.
+    fn included(&self, _needle: &str) -> Option<bool> {
+        None
+    }
+
     /// `bb.data.inherits_class(klass, d)`; `None` when not certain.
     fn inherits_class(&self, _klass: &str) -> Option<bool> {
         None
@@ -501,6 +506,12 @@ impl pyexpr::Env for ExpEnv<'_, '_> {
         self.src
             .host(read)
             .ok_or_else(|| pyexpr::host_unknown(read))
+    }
+
+    fn included(&mut self, needle: &str) -> Result<bool, Stop> {
+        self.src
+            .included(needle)
+            .ok_or_else(pyexpr::included_unknown)
     }
 
     fn inherits_class(&mut self, klass: &str) -> Result<bool, Stop> {

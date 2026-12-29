@@ -87,6 +87,10 @@ pub enum OpKind {
     /// reproduces (`eval::anonmodel`): `d.appendVar` as a `:append`, `d.setVar` as a
     /// rewrite, `d.setVarFlag` as a flag; `loc` the function.
     AnonPython,
+    /// A glob of an active `BBFILES_DYNAMIC` entry, which BitBake appends to `BBFILES` once
+    /// every `layer.conf` is read (`cookerdata.py`, `data.appendVar`): a `:append`, `loc`
+    /// the `BBFILES_DYNAMIC` statement.
+    BbfilesDynamic,
 }
 
 impl OpKind {
@@ -104,6 +108,7 @@ impl OpKind {
             OpKind::ClassExtend => "class-extend".into(),
             OpKind::EventHandler => "handler".into(),
             OpKind::AnonPython => "anon-python".into(),
+            OpKind::BbfilesDynamic => "dynamic".into(),
         }
     }
 }
@@ -675,7 +680,7 @@ impl DataStore {
 
     /// Recorded assignments for `name` (see [`DataStore::history`]): non-flag ones when
     /// `flag` is `None`, else those on exactly `name[flag]`.
-    fn ops_for(&self, name: &str, flag: Option<&str>) -> Vec<(u64, VarOp)> {
+    pub(crate) fn ops_for(&self, name: &str, flag: Option<&str>) -> Vec<(u64, VarOp)> {
         let Some(evs) = self.events.get(base_of(name)) else {
             return Vec::new();
         };

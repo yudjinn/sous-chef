@@ -628,8 +628,8 @@ async fn the_var_tool_names_the_cause() {
         json.contains("note: uncertain: anonymous python at "),
         "{json}"
     );
-    // The variable itself: this function also hands `d` to other code (opaque), so the
-    // replay's warning does not name PACKAGE_ARCH; the cause line does.
+    // The variable itself: the cause line names it, and there is nothing to add about the
+    // code this function hands `d` to (it only reads, or sets `SRCREV_...`).
     let own = var::run(&ctx, vargs("PACKAGE_ARCH", "mm", None))
         .await
         .unwrap();
@@ -637,10 +637,7 @@ async fn the_var_tool_names_the_cause() {
         own.contains("note: uncertain: anonymous python at "),
         "{own}"
     );
-    assert!(
-        own.contains("changes variables through computed names"),
-        "{own}"
-    );
+    assert!(!own.contains("its text does not name"), "{own}");
     // A function that names it and is not opaque has its own warning: no duplicate line.
     let extra = "TOUCHED = \"t\"\npython () {\n    d.setVar('TOUCHED', 'u')\n}";
     let fx = with_recipe(
@@ -697,4 +694,63 @@ fn writes_in_a_library_function_are_flagged() {
     for n in ["ONLY_READ", "NOT_CALLED"] {
         assert!(!flagged(&ds, n), "{n} is flagged");
     }
+}
+
+/// What a function hides is warned about, for the values it can reach and no others
+/// (`AnonPython::unseen`).
+#[tokio::test]
+async fn the_var_tool_warns_of_writes_the_text_does_not_name() {
+    async fn ask(python: &str, name: &str) -> String {
+        let recipe = format!(
+            "SUMMARY = \"v\"\nLICENSE = \"MIT\"\nPLAIN = \"p\"\nTHROUGH = \"a ${{VENDOR_A}}\"\nVENDOR_A = \"x\"\n{python}\n"
+        );
+        let fx = with_recipe("vend", &recipe, |_| {});
+        let (_c, ctx) = make_ctx(&fx);
+        var::run(&ctx, vargs(name, "vend", None)).await.unwrap()
+    }
+    const WARNING: &str = "may set variables its text does not name";
+
+    // Any name: every value, with the place and the code.
+    let any =
+        "python () {\n    for v in (d.getVar('LIST') or '').split():\n        d.setVar(v, 'x')\n}";
+    let out = ask(any, "PLAIN").await;
+    assert!(out.contains(WARNING), "{out}");
+    assert!(out.contains("(`d.setVar(v, 'x')`)"), "{out}");
+    assert!(
+        out.contains("may differ: meta-mine:recipes-app/vend/vend_1.0.bb:"),
+        "{out}"
+    );
+    // Code that is not found.
+    let out = ask("python () {\n    vendor_setup(d)\n}", "PLAIN").await;
+    assert!(out.contains("(`vendor_setup(d)`)"), "{out}");
+
+    // Names with a known start: the values made of one.
+    let some = "python () {\n    for v in ['A', 'B']:\n        d.setVar('VENDOR_' + v, 'y')\n}";
+    for (name, warned) in [("PLAIN", false), ("VENDOR_A", true), ("THROUGH", true)] {
+        let out = ask(some, name).await;
+        assert_eq!(out.contains(WARNING), warned, "{name}: {out}");
+    }
+
+    // Flags only: nothing to say about a value, something about a flag.
+    let flags = "python () {\n    for t in (d.getVar('TASKS') or '').split():\n        d.appendVarFlag(t, 'postfuncs', ' f')\n}";
+    let out = ask(flags, "PLAIN").await;
+    assert!(out.ends_with("final: \"p\"\n"), "{out}");
+    let out = ask(flags, "do_compile[postfuncs]").await;
+    assert!(out.contains("may set flags of names it computes"), "{out}");
+
+    // A name set two functions down is a write by name: the value is uncertain.
+    let deep = "def vendor_two(d):\n    d.setVar('PLAIN', 'q')\n\ndef vendor_one(d):\n    vendor_two(d)\n\npython () {\n    vendor_one(d)\n}";
+    let out = ask(deep, "PLAIN").await;
+    assert!(out.contains("final (uncertain): \"p\""), "{out}");
+    assert!(!out.contains(WARNING), "{out}");
+}
+
+/// The indentation of a value written over lines is not shown; a missing space is.
+#[tokio::test]
+async fn the_var_tool_shows_one_space_for_a_run() {
+    let recipe = "SUMMARY = \"v\"\nLICENSE = \"MIT\"\nLONG = \"a \\\n        b \\\n        c\"\nLONG:append = \"d\"\n";
+    let fx = with_recipe("vend", recipe, |_| {});
+    let (_c, ctx) = make_ctx(&fx);
+    let out = var::run(&ctx, vargs("LONG", "vend", None)).await.unwrap();
+    assert!(out.contains("final: \"a b cd\""), "{out}");
 }

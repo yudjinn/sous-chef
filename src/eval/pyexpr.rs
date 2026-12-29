@@ -96,6 +96,17 @@ pub trait Env {
     fn host(&mut self, read: HostRead) -> Result<String, Stop> {
         Err(host_unknown(read))
     }
+    /// `needle in d.getVar("BBINCLUDED")`, when certain.
+    fn included(&mut self, _needle: &str) -> Result<bool, Stop> {
+        Err(included_unknown())
+    }
+}
+
+/// Why something of `BBINCLUDED` is not evaluated.
+pub fn included_unknown() -> Stop {
+    Stop::Uncertain(
+        "BBINCLUDED (every file BitBake read or looked for) is not known in full".into(),
+    )
 }
 
 /// A read of the build host's `os.uname()` the subset knows (OE-core `bitbake.conf`,
@@ -147,6 +158,10 @@ pub enum PyVal {
     Tuple(Vec<PyVal>),
     /// The datastore `d`.
     D,
+    /// The value of `BBINCLUDED`: never empty, and not known as text (it also names files
+    /// BitBake looked for in vain). Only `"<name>.bbclass" in` it is answered
+    /// ([`Env::included`]).
+    Included,
 }
 
 impl PyVal {
@@ -159,6 +174,7 @@ impl PyVal {
             PyVal::Str(s) => !s.is_empty(),
             PyVal::List(l) | PyVal::Tuple(l) => !l.is_empty(),
             PyVal::D => return Err(unsupported("the truth value of d")),
+            PyVal::Included => true,
         })
     }
 
@@ -171,6 +187,7 @@ impl PyVal {
             PyVal::List(_) => "list",
             PyVal::Tuple(_) => "tuple",
             PyVal::D => "d",
+            PyVal::Included => "BBINCLUDED",
         }
     }
 }
@@ -186,6 +203,7 @@ pub fn to_text(v: &PyVal) -> Result<String, Stop> {
         PyVal::Str(s) => Ok(s.clone()),
         PyVal::List(_) | PyVal::Tuple(_) => Err(unsupported("str() of a list")),
         PyVal::D => Err(unsupported("str() of d")),
+        PyVal::Included => Err(included_unknown()),
     }
 }
 
@@ -1862,6 +1880,9 @@ pub(super) fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
         Node::Cmp(op, a, b) => {
             let (a, b) = (eval_node(a, env)?, eval_node(b, env)?);
             let r = match op {
+                CmpOp::In | CmpOp::NotIn if b == PyVal::Included => {
+                    env.included(want_str(&a, "the text looked for")?)? == (*op == CmpOp::In)
+                }
                 CmpOp::Eq => py_eq(&a, &b)?,
                 CmpOp::Ne => !py_eq(&a, &b)?,
                 CmpOp::In => py_in(&a, &b)?,
@@ -1900,10 +1921,12 @@ pub(super) fn eval_node(n: &Node, env: &mut dyn Env) -> Result<PyVal, Stop> {
                 PyVal::Tuple(items) => items,
                 other => vec![other],
             };
-            if args
-                .iter()
-                .any(|a| matches!(a, PyVal::List(_) | PyVal::Tuple(_) | PyVal::D))
-            {
+            if args.iter().any(|a| {
+                matches!(
+                    a,
+                    PyVal::List(_) | PyVal::Tuple(_) | PyVal::D | PyVal::Included
+                )
+            }) {
                 return Err(unsupported("`%` with a list or d"));
             }
             sized(PyVal::Str(percent_format(&fmt, &args)?))
@@ -2160,7 +2183,10 @@ fn check_set(v: &PyVal) -> Result<Vec<PyVal>, Stop> {
         }
     };
     for i in items {
-        if matches!(i, PyVal::List(_) | PyVal::Tuple(_) | PyVal::D) {
+        if matches!(
+            i,
+            PyVal::List(_) | PyVal::Tuple(_) | PyVal::D | PyVal::Included
+        ) {
             return Err(unsupported("an unhashable set element"));
         }
         if !out.iter().any(|o| py_eq(o, &i).unwrap_or(false)) {
@@ -2174,6 +2200,7 @@ fn check_set(v: &PyVal) -> Result<Vec<PyVal>, Stop> {
 fn py_eq(a: &PyVal, b: &PyVal) -> Result<bool, Stop> {
     Ok(match (a, b) {
         (PyVal::D, _) | (_, PyVal::D) => return Err(unsupported("a comparison with d")),
+        (PyVal::Included, _) | (_, PyVal::Included) => return Err(included_unknown()),
         (PyVal::None, PyVal::None) => true,
         (PyVal::Str(x), PyVal::Str(y)) => x == y,
         (PyVal::Bool(x), PyVal::Bool(y)) => x == y,
@@ -2440,6 +2467,9 @@ fn string_method(recv: PyVal, m: Method, args: Vec<PyVal>) -> Result<PyVal, Stop
 /// `d.getVar(name)` with a string name.
 fn get_var(env: &mut dyn Env, name: &PyVal) -> Result<PyVal, Stop> {
     let n = want_str(name, "the variable name")?;
+    if n == "BBINCLUDED" {
+        return Ok(PyVal::Included);
+    }
     Ok(match env.get_var(n)? {
         Some(v) => PyVal::Str(v),
         None => PyVal::None,

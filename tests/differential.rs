@@ -666,7 +666,9 @@ fn workspace(w: &Ws) -> (Workspace, Index) {
         cfg.build_host = Default::default();
     }
     cfg.bitbake.enabled = false;
-    let ws = Workspace::discover(&cfg).expect("discovering the live workspace");
+    let mut ws = Workspace::discover(&cfg).expect("discovering the live workspace");
+    // Not from the build's logs either.
+    ws.logged_host = Default::default();
     let mut idx = Index::open_in(&work_dir(w).join("cache"), &ws).unwrap();
     idx.refresh(&ws).unwrap();
     (ws, idx)

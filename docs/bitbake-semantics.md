@@ -461,8 +461,8 @@ Not evaluated: `oe.utils.set_intersect` (it returns `" ".join(val1 & val2)`, a s
 several strings in python's hash order: COMBINED_FEATURES stays flagged), and every other
 function. Those that read the host or the filesystem must never be evaluated statically:
 `os.uname()` (`BUILD_ARCH`, `BUILD_OS`: only `os.uname()[4]` and `os.uname()[0].lower()`,
-and only from `sous-chef.toml [build_host]`, never from the host sous-chef runs on, see
-"The build host from `sous-chef.toml`"), `oe.utils.cpu_count()` (`PARALLEL_MAKE`,
+and only from `sous-chef.toml [build_host]` or an earlier build's log, never from the host
+sous-chef runs on, see "The build host from `sous-chef.toml`"), `oe.utils.cpu_count()` (`PARALLEL_MAKE`,
 `BB_NUMBER_THREADS`), `os.getpid()`, `time.strftime(...)`, `bb.utils.which(...)` (searches
 `PATH` on disk), `oe.utils.read_file(...)`, `get_perl_version(d)` and the other functions
 that open files of the sysroot or the kernel build directory, `bb.fetch.get_checksum_file_list`,
@@ -541,7 +541,7 @@ only for something that can still change it; what follows **cannot**, and does n
   variant may be wrong: flagged, with the cause "which override variant ... depends on
   OVERRIDES entries that are not known statically (`<entry>`)". On yocto-kiss this is
   every native and nativesdk target (`BUILD_ARCH` is `os.uname()`) unless
-  `[build_host]` gives it.
+  `[build_host]` or a build's log gives it.
 - **python in a flag only** (`X[doc] = "${@...}"`): flags are not `_content`.
 
 What does flag: python left in the text (own or of a referenced value); a `:remove` whose
@@ -623,8 +623,8 @@ no uncertain override decision, not in `python_vars`, an unset variable nothing 
 the static value (no earlier write), and every other value its condition read was certain,
 hence written by no anonymous python; the condition was then false. Names an event handler
 or a filter put in `python_vars` (`ReplayNotes::fixed_python_vars`) are never taken out.
-As before, a function that writes through names that cannot be read (`opaque`) gets a
-warning in the tools but does not flag other values. Since acc-unfollowed the proof is not
+A function that writes through names that cannot be read gets a warning in the tools ("What a
+function hides", below) but does not flag other values. Since acc-unfollowed the proof is not
 used for a name a **computed-name value write** may reach: `d.setVar` / `appendVar` /
 `prependVar` / `delVar` / `renameVar` / `setVarFilter` whose first argument is not a string
 literal, in a function not proved to return at once, keeps every name possible, unless the
@@ -634,6 +634,53 @@ argument is a local whose every assignment starts with a string literal (`task =
 Flag writes (`setVarFlag(task, ...)`) change no value. On the three differentials the
 computed-name value writes are `image.bbclass`'s `d.setVar(task, ...)` (`do_image_*`) and
 `base.bbclass`'s wrapper; nothing anon.rs takes out is reached, and no count changed.
+
+### What a function hides
+
+`eval/unseen.rs` finds, for each anonymous function, the **values** it may set under a name its
+text does not give (`AnonPython::unseen`): it follows the datastore `d` through the body.
+
+- `d.setVar` / `appendVar` / `prependVar` / `delVar` / `renameVar` / `setVarFilter`: a literal
+  first argument is a write by name. `'FILES:' + p`, `"do_image_%s" % t` or a local assigned
+  such a text gives the start of the name. Anything else may be any name.
+- `d.setVarFlag` and the other flag writes change no value (`data_smart.py` keeps the flags of a
+  name beside its value), unless the flag is a part of the value (`_defaultval`, `:append`).
+- A call that is given `d` is followed: a `def` of the metadata (the one in force), a function
+  of a layer's `lib/<module>.py` (of every layer that has it), one defined in the body. The names
+  they set by a literal count as writes of the function, and flag the value.
+- Of BitBake's own functions only these are taken to set no value of the metadata:
+  `bb.utils.contains`, `contains_any`, `filter`; `bb.data.inherits_class`, `createCopy`, `expand`;
+  `bb.build.addtask`, `deltask`, `tasksbetween`, `preceedtask`, `listtasks`;
+  `bb.parse.mark_dependency`. `bb.fetch2.Fetch(...)` may set `SRCREV_<name>` (`fetch2/gomod.py`).
+- `siteinfo.bbclass` runs the functions `SITEINFO_EXTRA_DATAFUNCS` names (a BSP layer's hook):
+  they are followed when its value is certain.
+- Every other use of `d` (stored, given to code that is not found, `exec`) may set any name.
+
+Checked by `tests/unseen_live.rs` on every variable of the `bitbake -e` output of the survey's 362
+recipes (732,411 values, OE-core and meta-openembedded on Wrynose): no value that differs because
+of python is without a flag or a warning. 348 of the recipes have no write that may be any name;
+before, each had 6 to 14 functions under the warning. No other value differs without a flag, a
+warning or a note either (the next section).
+
+### What BitBake itself puts in the datastore
+
+Three values were wrong without a flag because no statement of the layers shows them
+(BitBake 2.18.0):
+
+- **From the environment** (`lib/bb/data.py` `inheritFromOS`, before any file is read): the
+  variables of `preserved_envvars`. A `?=` or `??=` does not apply when the environment has the
+  variable, so with no `=` or `:=` of it the value is uncertain, and so is what is built from it:
+  `SHELL ?= "bash"` (`terminal.bbclass`), `DEVSHELL = "${SHELL}"`. `BBPATH` is reproduced.
+- **`BBINCLUDED`** (`lib/bb/cookerdata.py`, `lib/bb/parse/ast.py` `finalize`): the paths of all
+  files read or looked for, set when the configuration is parsed and again when a recipe is
+  finalised. `HOSTTOOLS` asks whether `testimage.bbclass` or `testsdk.bbclass` is in it.
+  sous-chef does not know the whole text (the files looked for in vain are in it too), but
+  answers `"<name>.bbclass" in d.getVar("BBINCLUDED")` from the files it read
+  (`DataStore::included_certain`), when no class reference is in doubt: while a recipe is
+  parsed (`:=`), from the configuration's files only, as BitBake does.
+  Every other use stays uncertain.
+- **`BB_HASHSERVE`** (`lib/bb/cooker.py` `handlePRServ`): `auto` becomes the address of the
+  server BitBake starts, `unix://${TOPDIR}/hashserve.sock`. The value stays `auto`, with a note.
 
 ### Anonymous python reproduced exactly (acc-anon-models)
 
@@ -856,6 +903,20 @@ in all three, for acc-unfollowed (`kiss-image` `DEPENDS` was wrong and unflagged
   `BUILD_OS`) no value became certain and different; flagged values went from 30 / 37 / 64
   to 7 / 17 / 42 (Wrynose / Scarthgap / Kirkstone). A wrong `[build_host]` makes these
   values certain and wrong: it must be what the BitBake host reports.
+- **The build host from a build's log**. With no `[build_host]`, the values come from the
+  console logs BitBake left in the build directory. BitBake writes one for each run to
+  `${LOG_DIR}/cooker/${MACHINE}/${DATETIME}.log` (`BB_CONSOLELOG`, `LOG_DIR` =
+  `${TMPDIR}/log`), and `base.bbclass` prints a `Build Configuration:` block with
+  `BUILDCFG_VARS`, which holds `BUILD_SYS`:
+  `${BUILD_ARCH}${BUILD_VENDOR}-${BUILD_OS}`, `BUILD_VENDOR = ""`. So `x86_64-linux` is
+  `os.uname()[4]` and `os.uname()[0].lower()` of the host that ran that build. A run that
+  only parses (`bitbake -p`, `bitbake -e`) prints no block and leaves an empty log. The 50
+  newest logs under `tmp` and `tmp-*` are read, 256 KiB of each. Nothing is taken when no log
+  has the block, when two logs name different hosts, when `BUILD_SYS` has more than two parts
+  (a `BUILD_VENDOR`), or when the logs are outside the build directory. Two limits: a
+  configuration that sets `BUILD_ARCH` or `BUILD_OS` itself shows its own value in the log,
+  not the host's; and a build directory moved to another host names the old one until a
+  build runs there. `[build_host]` corrects both. The log text was checked on Wrynose.
 
 - **A file the index does not hold**: the replay reads statements from the index, so an
   `include` / `require` / `inherit` of a file that exists on disk (inside the workspace)
@@ -1282,6 +1343,12 @@ show=appends` and the audit report's layer-structure notes name it. The index ma
 `files.not_collected = 'dynamic'`; an active entry's files get `bbappend` edges, are
 evaluated with their recipe, linted, and `org/append-no-match` sees a dangling one.
 `layers show=appends` reads the index.
+The value of `BBFILES` itself: BitBake adds each active glob with `data.appendVar("BBFILES",
+" " + glob)`, a `:append`, so it stays behind what `local.conf` adds later. The replay does the
+same after the last `layer.conf` (`replay::bbfiles_dynamic`, `OpKind::BbfilesDynamic`, `op`
+`dynamic` in `var`'s history, at the `BBFILES_DYNAMIC` statement). When an entry's condition
+holds python or an unknown variable, or `BBFILE_COLLECTIONS` is not certain, nothing is added and
+`BBFILES` is marked uncertain because of it.
 
 **A `.bb` or `.bbappend` that no `BBFILES` glob matches** (BitBake 2.18.0 `lib/bb/cooker.py`): BitBake knows only the files `collect_bbfiles`
 returns; recipe names, providers (`bb.providers` over the parsed recipes) and
@@ -1555,7 +1622,7 @@ Checked against BitBake `master` 2026-11 (`lib/bb/cookerdata.py` `parseConfigura
   along `BBPATH` only, its includes followed as written. Then the classes
   `["base"] + INHERIT.split()`, **`base` first**, each through `BBHandler.inherit` with
   `__bbclasstype = "global"`. (Also done by BitBake and not reproduced: `LAYERSERIES_COMPAT_*`
-  and `LAYERSERIES_CORENAMES` are deleted and set again in sorted form; `BBFILES_DYNAMIC`;
+  and `LAYERSERIES_CORENAMES` are deleted and set again in sorted form;
   the duplicate-`BBPATH` check.)
 - **`FILE`.** ConfHandler sets `FILE` to every `.conf` it parses and restores the previous
   value afterwards if there was one. BBHandler sets it to every `.bb`, `.inc` and `.bbappend`

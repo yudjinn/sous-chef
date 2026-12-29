@@ -150,7 +150,8 @@ multiconfig row without it:
 never been wrong in these comparisons. A flagged value says why (`note: uncertain: ...`:
 the python it did not run, the reference it could not follow, the anonymous function that
 may write it); for those, `var` with `authoritative: true` asks BitBake. Native and
-nativesdk variants become exact when `[build_host]` is set in `sous-chef.toml`: their
+nativesdk variants become exact when the build host is known (from an earlier build's logs,
+or `[build_host]` in `sous-chef.toml`): their
 `OVERRIDES` hold values BitBake takes from the build host (`os.uname()`), and without the
 setting the flagged values were 30, 37 and 64 (Wrynose, Scarthgap, Kirkstone) instead of 7,
 17 and 42, with no value certain and wrong either way. The Wrynose gaps are paths BitBake spells through
@@ -212,13 +213,13 @@ and [CHANGELOG.md](CHANGELOG.md).
 `x86_64-apple-darwin` and `aarch64-apple-darwin`, and a `SHA256SUMS` file:
 
 ```sh
-tag=v0.2.0 target=x86_64-unknown-linux-gnu    # or aarch64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-apple-darwin
+tag=v0.2.1 target=x86_64-unknown-linux-gnu    # or aarch64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-apple-darwin
 base=https://github.com/yudjinn/sous-chef/releases/download/$tag
 curl -fLO "$base/sous-chef-$tag-$target.tar.gz" -fLO "$base/SHA256SUMS"
 sha256sum --ignore-missing -c SHA256SUMS         # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 tar -xzf "sous-chef-$tag-$target.tar.gz"
 mkdir -p ~/.local/bin && install "sous-chef-$tag-$target/sous-chef" ~/.local/bin/
-sous-chef --version                              # sous-chef 0.2.0
+sous-chef --version                              # sous-chef 0.2.1
 ```
 
 The macOS binaries are not signed or notarized. A tarball fetched with `curl` carries no
@@ -231,7 +232,7 @@ bundled and compiled in). `cargo install` puts it in `~/.cargo/bin`:
 
 ```sh
 # A release, pinned to the commit its tag points at; the full hash:
-#   git ls-remote https://github.com/yudjinn/sous-chef 'refs/tags/v0.2.0^{}'
+#   git ls-remote https://github.com/yudjinn/sous-chef 'refs/tags/v0.2.1^{}'
 cargo install --locked --git https://github.com/yudjinn/sous-chef --rev <full commit hash> sous-chef
 cargo install --path .        # from a clone
 sous-chef --version
@@ -248,13 +249,13 @@ with this one plugin. Add it pinned to the release whose binary you installed, t
 the plugin:
 
 ```sh
-claude plugin marketplace add yudjinn/sous-chef#v0.2.0
+claude plugin marketplace add yudjinn/sous-chef#v0.2.1
 claude plugin install sous-chef@sous-chef
 ```
 
-(Inside a session: `/plugin marketplace add yudjinn/sous-chef#v0.2.0`, then `/plugin
+(Inside a session: `/plugin marketplace add yudjinn/sous-chef#v0.2.1`, then `/plugin
 install sous-chef@sous-chef`, then `/reload-plugins`.) `claude plugin list` shows
-`sous-chef@sous-chef` with version 0.2.0. To move to a later release, install its binary,
+`sous-chef@sous-chef` with version 0.2.1. To move to a later release, install its binary,
 then `claude plugin marketplace remove sous-chef` and add the marketplace again with the
 new tag (removing the marketplace uninstalls the plugin; install it again). Without `#tag`
 the marketplace follows the repository's default branch, which may need a newer binary than
@@ -573,7 +574,7 @@ init_script = "poky/oe-init-build-env"  # sourced before any bitbake command; de
 release = "scarthgap"                 # default: detected from the core layer
 kas = ["kas/base.yml", "kas/board.yml"]  # a kas project's files, in kas's order; default: detected
 
-[build_host]                          # the machine that runs BitBake; default: not set
+[build_host]                          # the machine that runs BitBake; default: from an earlier build's logs
 arch = "x86_64"                       # `uname -m` there (os.uname()[4], BUILD_ARCH)
 os = "linux"                          # `uname -s` there, lowered (BUILD_OS)
 
@@ -616,11 +617,13 @@ sous-chef's temporary directory to it, moving the whole build there. `MACHINE`, 
 `[build_host]` gives what BitBake reads from the host it runs on at parse time
 (`BUILD_ARCH := "${@os.uname()[4]}"`, `BUILD_OS := "${@os.uname()[0].lower()}"` in
 OE-core's `bitbake.conf`). sous-chef never reads them from its own host, which may not be
-the build host. Unset, those values and everything built from them (`BUILD_SYS`,
+the build host. When it is not set, they come from the console logs of earlier builds in the
+build directory (`tmp*/log/cooker`), if those name one host. If neither gives
+them, those values and everything built from them (`BUILD_SYS`,
 `SDKMACHINE`, and the `OVERRIDES`, `WORKDIR`, `S` and override decisions of every native
 and nativesdk recipe) are flagged uncertain; set, they are exact, and a wrong value makes
 them certain and wrong, so give what `uname -m` and `uname -s` print on the machine that
-runs BitBake. `status` shows the setting.
+runs BitBake. `status` shows the values and where they are from.
 
 ### Tools
 

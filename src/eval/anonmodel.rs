@@ -181,19 +181,6 @@ pub(crate) enum Source<'a> {
 }
 
 impl Model {
-    /// A short name for notes.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Model::BasePackageconfig(_) => "base.bbclass PACKAGECONFIG handling",
-            Model::Cmake => "cmake.bbclass OECMAKE_GENERATOR handling",
-            Model::UpdateAlternatives(_) => "update-alternatives.bbclass ua_extend_depends",
-            Model::Packagegroup => "packagegroup.bbclass complementary packages",
-            Model::Kernel => "kernel.bbclass image types",
-            Model::KernelDevicetree => "kernel-devicetree.bbclass PACKAGES",
-            Model::Python3Manifest(_) => "python3 manifest (python3-manifest.json)",
-        }
-    }
-
     /// Whether the model reproduces the write that produced an entry.
     pub(crate) fn covers(self, src: Source) -> bool {
         match (self, src) {

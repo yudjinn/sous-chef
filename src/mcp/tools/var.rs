@@ -12,9 +12,9 @@
 //!
 //! The notes carry the final value (`final: ...`, cut at [`MAX_FINAL_CHARS`] characters,
 //! the full text in a handle), the python note when the value depends on unevaluated python
-//! and the references left unexpanded. Anonymous python is never run; the output warns when
-//! the recipe has any, and more strongly when one changes variables through computed names
-//! (`AnonPython::opaque`). A function's value is shown as its pieces (pointers).
+//! and the references left unexpanded. Anonymous python is never run; the output warns when a
+//! function changes the variable by name, and when one may set it under a name its text does
+//! not give ([`unseen_warning`]). Functions that do neither are not mentioned. A function's value is shown as its pieces (pointers).
 //!
 //! `authoritative: true` is answered by [`super::var_authoritative::run`] (T5.5).
 //!
@@ -38,7 +38,7 @@ use crate::render::{self, Format, Table};
 use crate::types::Loc;
 
 /// Final values longer than this are cut; the full value goes to a handle.
-pub const MAX_FINAL_CHARS: usize = 600;
+pub const MAX_FINAL_CHARS: usize = 1000;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct Args {
@@ -153,7 +153,7 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
         t.note(n);
     }
     if flag.is_none() && !ds.is_function(&lookup) {
-        for n in python_eval_notes(&ds.python_log(&lookup)) {
+        for n in python_eval_notes(&ds.python_log(&lookup), &ds.notes.build_host) {
             t.note(&n);
         }
         for n in uncertain_notes(&ds, &lookup) {
@@ -161,6 +161,11 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
         }
     }
     for n in replay_notes(&ds, &lookup) {
+        t.note(&n);
+    }
+    if (flag.is_some() || args.flags)
+        && let Some(n) = unseen_flags_warning(&ds)
+    {
         t.note(&n);
     }
     if target.recipe.is_none() {
@@ -183,7 +188,10 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
 /// Notes on the inline python a value's expansion met (`DataStore::python_log`): one line
 /// naming what was evaluated statically, one naming the first expression left unevaluated
 /// because of what it reads (with the variable), at most.
-pub fn python_eval_notes(log: &eval::overrides::PythonLog) -> Vec<String> {
+pub fn python_eval_notes(
+    log: &eval::overrides::PythonLog,
+    build_host: &crate::config::BuildHost,
+) -> Vec<String> {
     fn list(events: &[&eval::expand::PyEvent]) -> String {
         let mut s: Vec<String> = events
             .iter()
@@ -197,33 +205,24 @@ pub fn python_eval_notes(log: &eval::overrides::PythonLog) -> Vec<String> {
     }
     let mut out = Vec::new();
     let done: Vec<_> = log.own.iter().filter(|e| e.evaluated).collect();
-    let ovr = log.overrides.iter().filter(|e| e.evaluated).count();
-    let in_ovr = match ovr {
-        0 => String::new(),
-        1 => "; OVERRIDES, which decides its override variants, needed 1 more".into(),
-        n => format!("; OVERRIDES, which decides its override variants, needed {n} more"),
-    };
-    // `os.uname()` is evaluated only from `sous-chef.toml [build_host]`: say so.
+    // `os.uname()` is not read from the host sous-chef runs on: say where it is from.
     let host = log
         .own
         .iter()
         .chain(&log.overrides)
         .any(|e| e.evaluated && e.code.contains("os.uname("));
     let host = if host {
-        "; os.uname() from sous-chef.toml [build_host]"
+        format!("; os.uname() from {}", build_host.origin())
     } else {
-        ""
+        String::new()
     };
     if !done.is_empty() {
         out.push(format!(
-            "note: python evaluated statically (pure helpers, exact): {}{in_ovr}{host}",
+            "note: python evaluated statically (pure helpers, exact): {}{host}",
             list(&done)
         ));
-    } else if ovr > 0 {
-        out.push(format!(
-            "note: OVERRIDES, which decides its override variants, has python evaluated statically (pure helpers, exact): {}{host}",
-            list(&log.overrides.iter().filter(|e| e.evaluated).collect::<Vec<_>>())
-        ));
+    } else if !host.is_empty() {
+        out.push(format!("note: OVERRIDES depends on the build host{host}"));
     }
     // A helper that read a value that is not certain: say which.
     let blocked: Vec<_> = log
@@ -366,19 +365,8 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
     if let Some(v) = notes.var_notes.get(&base) {
         out.extend(v.iter().cloned());
     }
-    // A function proved to return at once writes nothing; a name whose writes were all
-    // proved not to happen is not changed here (`ReplayNotes::no_writes`).
-    let live: Vec<&eval::AnonPython> = notes
-        .anonymous
-        .iter()
-        .filter(|a| a.returns_early.is_none())
-        .collect();
-    let opaque: Vec<&eval::AnonPython> = live.iter().copied().filter(|a| a.opaque).collect();
     let naming = naming_functions(ds, &base);
-    out.extend(opaque_warning(
-        &opaque,
-        "any value, this one included, may differ",
-    ));
+    out.extend(unseen_warning(ds, name));
     for a in &naming {
         out.push(format!(
             "warning: anonymous python at {} changes {base}; it is not run, so the value shown is the one before it",
@@ -396,17 +384,6 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
                 w.name
             ));
         }
-    }
-    let other = notes.anonymous.len() - opaque.len() - naming.len();
-    if other > 0 {
-        out.push(format!(
-            "note: {other} anonymous python {} not run (none changes {base} by name)",
-            if other == 1 {
-                "function was"
-            } else {
-                "functions were"
-            }
-        ));
     }
     if !notes.references.is_empty() {
         let n = notes.references.len();
@@ -456,24 +433,65 @@ pub fn replay_notes(ds: &DataStore, name: &str) -> Vec<String> {
     out
 }
 
-/// One warning for all the anonymous functions whose writes cannot be told from their text.
-pub fn opaque_warning(opaque: &[&eval::AnonPython], so: &str) -> Option<String> {
-    match opaque {
-        [] => None,
-        [a] => Some(format!(
-            "warning: anonymous python at {} changes variables through computed names or hands d to other code; it is not run, so {so}",
-            a.loc
-        )),
-        _ => Some(format!(
-            "warning: {} anonymous python functions change variables through computed names or hand d to other code; they are not run, so {so}: {}",
-            opaque.len(),
-            opaque
-                .iter()
-                .map(|a| a.loc.to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
+/// How many functions a warning names before it counts the rest.
+const MAX_LOCS: usize = 3;
+
+fn locs(functions: &[&eval::AnonPython]) -> String {
+    let mut s: Vec<String> = functions
+        .iter()
+        .take(MAX_LOCS)
+        .map(|a| a.loc.to_string())
+        .collect();
+    if functions.len() > MAX_LOCS {
+        s.push(format!("+{} more", functions.len() - MAX_LOCS));
     }
+    s.join(", ")
+}
+
+/// The warning for a value that anonymous python may set under a name its text does not give
+/// (`AnonPython::unseen`): `name` itself, or a variable its value is made of. `None` when
+/// every write that can reach it is known, which is the usual case: a function that only
+/// reads the datastore or writes flags is not one to warn about.
+pub fn unseen_warning(ds: &DataStore, name: &str) -> Option<String> {
+    let mut read: Option<std::collections::BTreeSet<String>> = None;
+    let mut reaches = |u: &eval::unseen::Unseen| match &u.prefix {
+        None => true,
+        Some(p) => read
+            .get_or_insert_with(|| ds.names_read(name))
+            .iter()
+            .any(|n| n.starts_with(p.as_str())),
+    };
+    let found: Vec<(&eval::AnonPython, &eval::unseen::Unseen)> = ds
+        .replay()
+        .anonymous
+        .iter()
+        .filter(|a| a.returns_early.is_none())
+        .filter_map(|a| Some((a, a.unseen.iter().find(|u| reaches(u))?)))
+        .collect();
+    let (_, first) = found.first()?;
+    let functions: Vec<&eval::AnonPython> = found.iter().map(|(a, _)| *a).collect();
+    Some(format!(
+        "warning: anonymous python that is not run may set variables its text does not name (`{}`), so this value may differ: {}",
+        first.why,
+        locs(&functions)
+    ))
+}
+
+/// The same for a flag: a function that computes the name it sets a flag of
+/// (`d.setVarFlag(task, 'postfuncs', ...)` in `sstate.bbclass`) or hands the datastore on.
+fn unseen_flags_warning(ds: &DataStore) -> Option<String> {
+    let functions: Vec<&eval::AnonPython> = ds
+        .replay()
+        .anonymous
+        .iter()
+        .filter(|a| a.opaque && a.returns_early.is_none())
+        .collect();
+    (!functions.is_empty()).then(|| {
+        format!(
+            "warning: anonymous python that is not run may set flags of names it computes, so a flag may differ: {}",
+            locs(&functions)
+        )
+    })
 }
 
 /// `final` / `final[flag]`, marked when BitBake's value may be another: the value depends on
@@ -543,6 +561,11 @@ pub fn op_snippet(ds: &DataStore, op: &VarOp) -> String {
             "{name} set by an event handler while finalising to \"{}\"",
             op.value
         )
+    } else if op.kind == OpKind::BbfilesDynamic {
+        format!(
+            "{name} given by BBFILES_DYNAMIC (its layer condition holds): \"{}\"",
+            op.value.trim()
+        )
     } else if is_function_op(ds, op) {
         format!("{name}() {{ ... }}")
     } else {
@@ -551,7 +574,7 @@ pub fn op_snippet(ds: &DataStore, op: &VarOp) -> String {
             None => format!("{name} {} \"{}\"", op.op, op.value),
         }
     };
-    render::snippet(&text)
+    render::snippet(&one_space(&text))
 }
 
 /// The override column: the overrides as written (`append:boardx`), or `-`.
@@ -902,17 +925,37 @@ fn shown(ctx: &Ctx, text: &str, name: &str, flag: Option<&str>, args: &Args) -> 
     )
 }
 
+/// Each run of white space as one space: the indentation of a value written over several
+/// lines (`SRC_URI`) is a third of its text and means nothing. A space that is missing or
+/// extra at an end still shows. The handle and the command line keep the value as it is.
+pub(super) fn one_space(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for c in text.chars() {
+        let s = c.is_whitespace();
+        if !(s && space) {
+            out.push(if s { ' ' } else { c });
+        }
+        space = s;
+    }
+    out
+}
+
 /// [`shown`] for a value obtained by `command` (the handle's description); `full`: never cut.
 pub(super) fn shown_value(ctx: &Ctx, text: &str, command: &str, full: bool) -> Result<String> {
-    if full || text.chars().count() <= MAX_FINAL_CHARS {
+    if full {
         return Ok(format!("\"{text}\""));
+    }
+    let shown = one_space(text);
+    if shown.chars().count() <= MAX_FINAL_CHARS {
+        return Ok(format!("\"{shown}\""));
     }
     let h = ctx
         .handles
         .put(HandleKind::Value, command, text.as_bytes())?;
     Ok(format!(
         "\"{}",
-        render::truncate_value(text, MAX_FINAL_CHARS, Some(&h.0))
+        render::truncate_value(&shown, MAX_FINAL_CHARS, Some(&h.0))
     ))
 }
 

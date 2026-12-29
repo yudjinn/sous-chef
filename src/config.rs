@@ -72,8 +72,9 @@ impl Default for Config {
 /// `BUILD_OS := "${@os.uname()[0].lower()}"`, the same lines on Kirkstone, Scarthgap and
 /// Wrynose). sous-chef never reads them from the host it runs on, which may not be the
 /// build host: given here, the python subset evaluates `os.uname()[4]` to `arch` and
-/// `os.uname()[0].lower()` to `os`; left out, those expressions stay unevaluated and every
-/// value built from them is flagged. See docs/bitbake-semantics.md, "The host's
+/// `os.uname()[0].lower()` to `os`. With neither given, the logs of an earlier build are
+/// asked ([`crate::workspace::buildlog`]); a value still not known stays unevaluated and
+/// every value built from it is flagged. See docs/bitbake-semantics.md, "The host's
 /// `os.uname()`".
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
@@ -86,6 +87,11 @@ pub struct BuildHost {
     /// lowered) stays unknown, since its case is not given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub os: Option<String>,
+    /// Set when the values come from an earlier build and not from `[build_host]`: the
+    /// directory of its console logs, relative to the build directory
+    /// ([`crate::workspace::buildlog`]). Not a key of `sous-chef.toml`.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub logs: Option<PathBuf>,
 }
 
 impl BuildHost {
@@ -102,6 +108,14 @@ impl BuildHost {
             .filter_map(|(k, v)| v.as_ref().map(|v| format!("{k} = {v:?}")))
             .collect();
         (!parts.is_empty()).then(|| parts.join(", "))
+    }
+
+    /// Where the values come from, for notes and `status`.
+    pub fn origin(&self) -> String {
+        match &self.logs {
+            Some(d) => format!("the build logs in {}", d.display()),
+            None => "sous-chef.toml [build_host]".into(),
+        }
     }
 
     /// Every value that is not one word of the characters a kernel's `uname` fields use

@@ -1,11 +1,13 @@
 //! Workspace and layers. Contract: `docs/architecture.md` ("Workspace contract").
 
+pub mod buildlog;
 pub mod kas;
 pub mod layers;
 pub mod resolve;
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde::Serialize;
 
@@ -27,10 +29,13 @@ pub struct Workspace {
     pub release: ReleaseInfo,
     /// The kas project, when this is one ([`kas::detect`]); `None` otherwise.
     pub kas: Option<kas::KasProject>,
-    /// `sous-chef.toml [build_host]`: the build host's `os.uname()` values the evaluator
-    /// uses; empty when not configured (those values stay unknown).
+    /// `sous-chef.toml [build_host]`; empty when not configured. The evaluator uses
+    /// [`Workspace::host`].
     #[serde(skip_serializing_if = "BuildHost::is_empty")]
     pub build_host: BuildHost,
+    /// What an earlier build's logs say, once found ([`Workspace::look_for_build_host`]).
+    #[serde(skip)]
+    pub logged_host: OnceLock<BuildHost>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -60,6 +65,31 @@ pub struct Layer {
 }
 
 impl Workspace {
+    /// The build host's `os.uname()` values: `sous-chef.toml [build_host]`, else what an
+    /// earlier build's logs say; empty when neither gives them (those values stay unknown).
+    /// The configuration wins whole: with one value given, the other stays unknown.
+    pub fn host(&self) -> BuildHost {
+        if self.build_host.is_empty() {
+            self.logged_host.get().cloned().unwrap_or_default()
+        } else {
+            self.build_host.clone()
+        }
+    }
+
+    /// Reads the logs of earlier builds ([`buildlog::build_host`]) if the build host is not
+    /// known. Called at discovery and before every tool call of a running server, so that a
+    /// build that ends meanwhile counts. Once found, the host stays.
+    pub fn look_for_build_host(&self) {
+        if let Some(b) = &self.build_dir
+            && self.host().is_empty()
+        {
+            let found = buildlog::build_host(b);
+            if !found.is_empty() {
+                let _ = self.logged_host.set(found);
+            }
+        }
+    }
+
     /// Finds the build directory and layers (see "Configuration" in architecture.md).
     ///
     /// 1. `cfg.build_dir`, else the nearest ancestor of `cfg.work_dir` with
@@ -234,13 +264,16 @@ impl Workspace {
             }
         }
         let release = release::detect(cfg.release.as_deref(), &corenames, &found)?;
-        Ok(Workspace {
+        let ws = Workspace {
             build_dir,
             layers: found,
             release,
             kas,
             build_host: cfg.build_host.clone(),
-        })
+            logged_host: OnceLock::new(),
+        };
+        ws.look_for_build_host();
+        Ok(ws)
     }
 
     /// The pointer for an absolute path inside a layer (or the build directory, as the

@@ -66,7 +66,9 @@ Common to every tool:
   `note: no MACHINE is set (...)`: machine-specific values are not applied.
 - **The build host** (since build-host) is not an argument: `sous-chef.toml [build_host]`
   (`arch`, `os`) gives what `os.uname()[4]` and `os.uname()[0].lower()` are on the machine
-  that runs BitBake, for every evaluation. Without it, `BUILD_ARCH`, `BUILD_OS` and every
+  that runs BitBake, for every evaluation; when it is not set, the console logs of earlier
+  builds in the build directory give them, and the notes below say `the build logs in
+  tmp/log/cooker` in place of `sous-chef.toml [build_host]`. With neither, `BUILD_ARCH`, `BUILD_OS` and every
   value built from them (native and nativesdk `OVERRIDES`, `WORKDIR`, `S`, ...) are flagged,
   the cause naming the key (`os.uname()[4] is the build host's, which sous-chef does not
   read; give [build_host] arch in sous-chef.toml`). With it, `var BUILD_ARCH` carries `note:
@@ -178,8 +180,7 @@ directory) and `no MACHINE is set`; `summary` names only the machine and distro 
 
 `sources`, `tasks`, `packages` and `cve` are evaluated (`eval::evaluate` of the chosen
 file for the default machine and distro). Each ends with a note naming the machine and distro and
-the warnings about anonymous python that every evaluated view gives (stronger for one that
-changes variables through computed names).
+the warnings about anonymous python that may change what the view shows.
 
 - `sources`: rows `entry type state file status loc`, one per word of the evaluated
   `SRC_URI` (`state` `active`) with the operation that contributed it (`loc`, whose layer
@@ -387,7 +388,7 @@ Output: one row per operation on the variable and its override variants, in pars
 
 Then the notes: `final:` with the value in quotes (`final[flag]:` for flags; `final: X is
 not set`), written `final (uncertain):` when the value depends on python that was not evaluated or
-on an unresolved name, so BitBake's may be another (the lines below say why); cut at 600 characters with the full text in a `value` handle; references left
+on an unresolved name, so BitBake's may be another (the lines below say why); cut at 1000 characters with the full text in a `value` handle; references left
 unexpanded (`(unresolved, left as written: X)`, only for a `${X}` still in the text); `(may
 differ: an override decision it depends on is uncertain because OVERRIDES has unresolved
 X)` when the text is complete but an override variant or a conditional `:append` /
@@ -405,15 +406,19 @@ flagged``); a note for each reference followed only for the words it reads whate
 python gives, when the files it did not read write the variable (``note: `inherit_defer ${IMGCLASSES}` at ... was followed for the words it reads
 whatever its python gives; it may also read populate_sdk_ext, which sous-chef did not read: the
 values they change are flagged``); a warning per
-anonymous python function that changes the variable by name, and
-one for all that are opaque together, with their locations (changes variables through computed names or hands `d` to other
-code), since anonymous python is never run; a count of the other anonymous functions;
+anonymous python function that changes the variable by name; one warning, with at most three
+places, when a function may set the variable, or one its value is made of, under a name its
+text does not give (``warning: anonymous python that is not run may set variables its text does
+not name (`d.setVar(v, 'x')`), so this value may differ: <loc>, ...``; bitbake-semantics.md,
+"What a function hides"). A function that does neither is not mentioned: it changes nothing the
+answer shows. For a flag (`VAR[flag]`, `flags: true`) the warning is for functions that set
+flags of names they compute. Runs of white space in a value are shown as one space (the handle,
+and the command line without `--budget`, have the value as it is);
 `note: global configuration only (no recipe)` without a recipe; the python note when the
 value depends on python. (x1) When the expansion met inline python of the evaluated subset
 (bitbake-semantics.md, "Inline python evaluated statically"): `note: python evaluated
 statically (pure helpers, exact): `bb.utils.contains('DISTRO_FEATURES', ...)`, ...` (two
-shown, `+N more`; `; OVERRIDES, which decides its override variants, needed N more` when
-`OVERRIDES` did too), and, for the first expression left unevaluated because of what it
+shown, `+N more`), and, for the first expression left unevaluated because of what it
 reads, `note: python not evaluated: `...`: X holds python that is not evaluated` (the
 reason names the variable; `(+N more)`). Python outside the subset gives no such line, only
 the python note. (acc-overflag, `var` only) A flagged value gets up to three
@@ -425,7 +430,7 @@ that are not known statically (`...`)`, an uncertain reference, an unapplied sta
 undefined variable (a by-name write of the variable itself has the warning above instead).
 An anonymous write proved not to happen on this recipe gives `note: anonymous python at
 <loc> does not write X here: <reason>` and no warning; a function proved to return at once
-gets no opaque warning (these two in every tool that shows the anonymous-python warnings).
+gets none either (these two in every tool that shows the anonymous-python warnings).
 `overrides` gives the python lines for `OVERRIDES` (`note: OVERRIDES:
 python ...`), `deps` for `DEPENDS` (`build`), `PACKAGES` (`runtime`) and `PACKAGECONFIG`
 (`packageconfig`).
@@ -469,7 +474,7 @@ instead of the static evaluator:
   `bitbake -e` prints no flag values). A function is one row (`shell` with its
   `# line:` location, or `python`), with a `final:` line giving its length and the
   `slice` call for its body.
-- Notes: `final:` as in static mode (cut at 600 characters, full text in a `value`
+- Notes: `final:` as in static mode (cut at 1000 characters, full text in a `value`
   handle), `final: X is not set` when BitBake printed no value, `final: not printed
   (unexported)` with the pre-expansion value for an unexported variable (`bitbake -e`
   prints `unset X`), `note: exported ...` for an exported one, then
@@ -585,7 +590,8 @@ note: not run: event handler staging_taskhandler at meta:classes-global/staging.
   python (a package python adds). `closest` is the nearest known name by edit distance.
 
 A warning follows when `OVERRIDES` contains python or unresolved references (active and
-inactive may then be wrong), and one for each opaque anonymous python function. `chain` of
+inactive may then be wrong), and one when anonymous python may set it under a name its text
+does not give. `chain` of
 `hello` with `machine: boardx`:
 
 ```
@@ -869,9 +875,8 @@ depth	dep	provider	source	loc
 2	autoconf-native	-	DEPENDS	meta-core:classes-recipe/autotoolsish.bbclass:11
 2	automake-native	-	DEPENDS	meta-core:classes-recipe/autotoolsish.bbclass:11
 2	zlib	-	PACKAGECONFIG[zlib]	meta-core:recipes-core/libfoo/libfoo_2.0.bb:15
-note: PACKAGECONFIG rows: OE-Core's base.bbclass adds the build (field 3) and runtime (field 4) dependencies of the selected options with anonymous python, which is not run; they are listed from the flags
-note: provider - means no recipe in the workspace provides the name (nor a BBCLASSEXTEND variant of a recipe whose BBCLASSEXTEND lists the class, by its name or through the PROVIDES its class rewrites)
-note: 1 anonymous python function was not run (none changes DEPENDS by name)
+note: PACKAGECONFIG rows: what the selected options add (fields 3 and 4 of the flags), as base.bbclass does with anonymous python
+note: provider -: no recipe found that provides the name; one that computes its PN or PROVIDES (binutils-cross-${TARGET_ARCH}) is not found
 ```
 
 ```
@@ -1509,10 +1514,11 @@ says to rerun the command. `status` shows the store's size and the limits.
 ### `status`
 No arguments. Workspace roots, the release (`release`, e.g. `wrynose (LAYERSERIES_CORENAMES)`),
 the build host (since build-host; `build_host`: `arch = "x86_64", os = "linux" (sous-chef.toml
-[build_host])`, a value not set named as uncertain, or `not set: os.uname() values
+[build_host])` or `(the build logs in tmp/log/cooker)`, a value not set named as uncertain, or `not set: os.uname() values
 (BUILD_ARCH, BUILD_OS and what is built from them, native and nativesdk OVERRIDES among
-them) stay uncertain; give [build_host] arch and os in sous-chef.toml`; JSON `build_host
-{arch, os}`, each left out when not set),
+them) stay uncertain, and no build log here names the host; give [build_host] arch and os in
+sous-chef.toml`; JSON `build_host {arch, os, logs}`, each left out when not set, `logs` the
+log directory when the values are from there),
 layer count, file counts by kind, index path and age, whether a build directory and a usable
 bitbake environment were found, and the running job if any (`job`, e.g.
 `job:1 task hello running 1s`), and the handle store (`handles`: how many handles it holds,

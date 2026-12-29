@@ -311,7 +311,7 @@ impl PkgOption {
 /// The provider column of a word that holds unevaluated python or an undefined variable.
 const UNEVALUATED: &str = "unknown: not evaluated (python or an undefined variable); stands for dependencies that are not known";
 
-const PACKAGECONFIG_NOTE: &str = "note: PACKAGECONFIG rows: OE-Core's base.bbclass adds the build (field 3) and runtime (field 4) dependencies of the selected options with anonymous python, which is not run; they are listed from the flags";
+const PACKAGECONFIG_NOTE: &str = "note: PACKAGECONFIG rows: what the selected options add (fields 3 and 4 of the flags), as base.bbclass does with anonymous python";
 
 fn packageconfig(ds: &DataStore) -> Table {
     let mut t = Table::new(&[
@@ -400,7 +400,7 @@ fn packageconfig(ds: &DataStore) -> Table {
     if python {
         t.note("note: PACKAGECONFIG depends on python, which is not evaluated; the selection may differ");
     }
-    for n in python_eval_notes(&ds.python_log("PACKAGECONFIG")) {
+    for n in python_eval_notes(&ds.python_log("PACKAGECONFIG"), &ds.notes.build_host) {
         t.note(&n.replacen("note: python", "note: PACKAGECONFIG: python", 1));
     }
     if extra > 0 {
@@ -576,7 +576,7 @@ fn build(
         t.note(&filter_note(f));
     }
     if missing > 0 {
-        t.note("note: provider - means no recipe in the workspace was found to provide the name (nor a BBCLASSEXTEND variant of a recipe whose BBCLASSEXTEND lists the class, by its name or through the PROVIDES its class rewrites); a PN or PROVIDES that needs expansion to name it is not found (binutils-cross-${TARGET_ARCH}, a PROVIDES:append:class-native)");
+        t.note("note: provider -: no recipe found that provides the name; one that computes its PN or PROVIDES (binutils-cross-${TARGET_ARCH}) is not found");
     }
     if let Some(n) = render::python_note(python) {
         t.note(&n);
@@ -594,7 +594,7 @@ fn build(
             if cross.len() == 1 { "it" } else { "them" }
         ));
     }
-    for n in python_eval_notes(&ds.python_log("DEPENDS")) {
+    for n in python_eval_notes(&ds.python_log("DEPENDS"), &ds.notes.build_host) {
         t.note(&n.replacen("note: python", "note: DEPENDS: python", 1));
     }
     Ok(t)
@@ -636,7 +636,7 @@ fn map_word(filter: Option<&VarFilter>, word: &str) -> Mapped {
     }
 }
 
-const TASK_DEPENDS_NOTE: &str = "note: do_<task>[depends] rows: the task waits for that recipe's task (the flag's <recipe>:<task> entries, bb.runqueue); classes set most of them. Not seen: what anonymous python adds (OE-core: base.bbclass virtual/fakeroot-native to the fakeroot tasks and the decompressors such as xz-native to do_unpack, package.bbclass PACKAGE_DEPENDS to do_package, update-alternatives.bbclass virtual/update-alternatives to DEPENDS)";
+const TASK_DEPENDS_NOTE: &str = "note: do_<task>[depends] rows: only that task waits for the recipe. Not seen: what anonymous python adds, e.g. virtual/fakeroot-native, xz-native for do_unpack";
 
 /// The recipes named by the `depends` flag of the recipe's tasks
 /// (`do_unpack[depends] = "xz-native:do_populate_sysroot"`; `bb.runqueue` makes the task
@@ -891,7 +891,7 @@ fn runtime(ds: &DataStore) -> Table {
     if let Some(n) = render::python_note(python) {
         t.note(&n);
     }
-    for n in python_eval_notes(&ds.python_log("PACKAGES")) {
+    for n in python_eval_notes(&ds.python_log("PACKAGES"), &ds.notes.build_host) {
         t.note(&n.replacen("note: python", "note: PACKAGES: python", 1));
     }
     if !t.is_empty() {

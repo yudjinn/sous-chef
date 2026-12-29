@@ -201,7 +201,7 @@ pub struct Workspace {
     pub layers: Vec<Layer>,              // in BBLAYERS order
     pub release: ReleaseInfo,            // T1.6, see "Release contract"
     pub kas: Option<kas::KasProject>,    // M9, see "As implemented in wave 5 and M9"
-    pub build_host: BuildHost,           // build-host: sous-chef.toml [build_host], see "Configuration"
+    pub build_host: BuildHost,           // build-host: sous-chef.toml [build_host] or a build's logs, see "Configuration"
 }
 
 pub struct Layer {
@@ -754,8 +754,8 @@ they win over the configured values. A cache entry is keyed by (index file, work
 and reused while every `.conf` keeps its sha256, the set of `.bbclass` paths is the same,
 and every file the configuration pass visited keeps its sha256. Problems in the metadata
 never fail the evaluation: `DataStore::replay() -> &ReplayNotes` has `recipe`, `appends`,
-`layer_name` (`FILE_LAYERNAME`), `anonymous: Vec<AnonPython { loc, via, name, sets, opaque
-}>`, `python_vars`, `references: Vec<RefIssue { loc, via, kind, text, problem: RefProblem
+`layer_name` (`FILE_LAYERNAME`), `anonymous: Vec<AnonPython { loc, via, name, sets, opaque,
+unseen: Vec<Unseen { prefix, why }> }>`, `python_vars`, `references: Vec<RefIssue { loc, via, kind, text, problem: RefProblem
 }>` (`Python`, `Undefined`, `NotFound`, `Cycle`) and `incomplete_keys`. A variable in
 `python_vars` has `unevaluated_python` set on its value. Since `acc-overflag`
 (`eval::anon`, bitbake-semantics.md "Anonymous python writes that cannot happen") a name
@@ -778,10 +778,11 @@ on.
 python by function, python left in a text, an override decision on unknown `OVERRIDES`
 entries, an uncertain reference, a statement not applied, an undefined variable), at the
 variable that carries it with the references that lead there; `var` prints at most three
-(`var::uncertain_notes`, `note: uncertain: ...`). **Tools should warn when
-`anonymous` is not empty, and especially for an entry with `opaque: true` (it changes
-variables through a computed name or hands `d` to other code); this is binding on wave 4's
-`var`, `overrides` and `deps`.** Functions are stored like variables, with flags `func`,
+(`var::uncertain_notes`, `note: uncertain: ...`). **Tools must warn when an entry of
+`anonymous` has an `unseen` write that can reach what they show (`var::unseen_warning`): a
+value set under a name the text does not give. `opaque` is wider (it hands `d` to other code,
+or computes the name it sets a *flag* of) and is for answers about flags; warning of it on
+every value hid the warnings that mattered.** Functions are stored like variables, with flags `func`,
 `python`, `fakeroot`; the stored value is one pointer line per piece (`layer:path:A-B`, or
 `layer:path:A-B -> class_do_x` for an `EXPORT_FUNCTIONS` stub); `DataStore::function(name)
 -> Option<Vec<FunctionPiece { loc, calls }>>` gives the composed pieces, `is_function(name)`.
@@ -1630,7 +1631,7 @@ init_script = "poky/oe-init-build-env"    # sourced before any bitbake command
 release = "scarthgap"                     # optional; overrides detection
 kas = ["kas/base.yaml", "kas/board.yaml"] # optional; a kas project's files, in kas order
 
-[build_host]                              # optional; the host that runs BitBake, never read from the server's host
+[build_host]                              # optional; the host that runs BitBake; default: an earlier build's logs, never the server's host
 arch = "x86_64"                           # os.uname()[4], what `uname -m` prints there (BUILD_ARCH)
 os = "linux"                              # os.uname()[0].lower(), `uname -s` lowered (BUILD_OS); "Linux" is lowered
 
@@ -1678,15 +1679,21 @@ environment: it already passes; list only TMPDIR`), so a typo is caught.
 `_ . + -` an `Error::Config` from `Config::from_toml` (`build_host.arch = "Power Macintosh"
 is not one word: give what `uname -m` prints on the host that runs BitBake ...`), and
 `os` is lowered on load (`normalise`), as `os.uname()[0].lower()` is;
-`BuildHost::{is_empty, describe}`. `Workspace::discover` copies it to
-`Workspace::build_host`; the replay copies that to `ReplayNotes::build_host`, and
+`BuildHost::{is_empty, describe, origin}`. `Workspace::discover` copies it to
+`Workspace::build_host`; when it is empty and there is a build directory,
+`workspace::buildlog::build_host` reads the values from the console logs of earlier builds
+(bitbake-semantics.md, "The build host from a build's log") and sets `BuildHost::logs`, the
+log directory, which `origin` names in notes and `status` (not a `sous-chef.toml` key). They
+are kept in `Workspace::logged_host`, and `Workspace::host` gives the values in use. A running
+server looks again before each tool call until it finds them
+(`Workspace::look_for_build_host`), so a build that ends meanwhile counts; the replay copies `host()` to `ReplayNotes::build_host`, and
 `expand::Source::host` (answered by `overrides::Eval`) gives it to `pyexpr::Env::host`:
 the subset parses exactly `os.uname()[4]` and `os.uname()[0].lower()`
 (`pyexpr::HostRead::{Arch, OsLower}`) and evaluates them from it, or stops with
 `Stop::Uncertain` naming the key (`pyexpr::host_unknown`). `ConfigCache`'s key includes
 it. A `:=` that evaluated a host read gets a `var_notes` line naming `[build_host]`
 (`Replay::host_note`); `var`'s python note adds `os.uname() from sous-chef.toml
-[build_host]`. `status` has a `build_host` row and JSON field. It lives on `Workspace`, not
+[build_host]` (or `from the build logs in tmp/log/cooker`). `status` has a `build_host` row and JSON field. It lives on `Workspace`, not
 `Target`, because it is a property of the workspace's build host like the release, and no
 tool takes it per call. `CliOverrides { build_dir, config, layers, work_dir }` carries
 the global flags `--build-dir`, `--config`, `--layer` (repeatable).

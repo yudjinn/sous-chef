@@ -882,7 +882,10 @@ impl Server {
     /// Runs one tool and maps the outcome to a tool result (never a protocol error).
     async fn run_tool(&self, entry: &ToolEntry, args: JsonObject) -> CallToolResult {
         let outcome = match &*self.state {
-            State::Ready(ctx) => (entry.call)(ctx, args).await,
+            State::Ready(ctx) => {
+                ctx.workspace.look_for_build_host();
+                (entry.call)(ctx, args).await
+            }
             State::Degraded { config, error } if entry.name == "status" => {
                 parse_args(args).and_then(|a| tools::status::degraded(config, error, a))
             }

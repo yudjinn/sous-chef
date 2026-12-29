@@ -85,6 +85,7 @@ use super::datastore::{Content, OpKind, Var, base_of, full_name, split_keyword};
 use super::expand::has_python;
 use super::license;
 use super::skips;
+use super::unseen::{self, Unseen};
 use super::variant::{ClassExtend, VarFilter};
 use super::{DataStore, FileVisit, OpStatus, Overlay, Target, VarOp};
 use crate::error::{Error, Result};
@@ -125,7 +126,12 @@ pub struct ReplayNotes {
     /// `BB_RECIPE_VIRTUAL_PROVIDERS` rewrite of `DEPENDS`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub var_notes: BTreeMap<String, Vec<String>>,
-    /// `sous-chef.toml [build_host]` (`Workspace::build_host`): what python's
+    /// How many of the files read are in `BBINCLUDED` now. BitBake sets it when the
+    /// configuration is parsed and again when a recipe is finalised, so while a recipe is
+    /// parsed it holds the configuration's files, and none before.
+    #[serde(skip)]
+    pub(crate) included: usize,
+    /// The build host (`Workspace::host`): what python's
     /// `os.uname()[4]` / `os.uname()[0].lower()` evaluate to; empty: not known.
     #[serde(skip_serializing_if = "crate::config::BuildHost::is_empty")]
     pub build_host: crate::config::BuildHost,
@@ -262,6 +268,11 @@ pub struct AnonPython {
     /// It also changes variables through a computed name, or passes `d` to other code, so
     /// its effect is not known even by name.
     pub opaque: bool,
+    /// The values it may set under a name its text does not give (`eval::unseen`). Empty for
+    /// a function that is `opaque` only because it hands `d` to code that reads it, or
+    /// because it writes flags: every value it changes is in [`AnonPython::writes`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unseen: Vec<Unseen>,
     /// Proved to return at once on this recipe (why), so it writes nothing (`eval::anon`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub returns_early: Option<String>,
@@ -876,7 +887,7 @@ fn cached_configuration(
         target.machine.clone(),
         target.distro.clone(),
         target.mc.clone(),
-        ws.build_host.clone(),
+        ws.host(),
     );
     if let Some(e) = cache.lock().get(&key)
         && e.fingerprint == files.fingerprint(e.ds.files())
@@ -1112,6 +1123,7 @@ fn config_pass(
     }
     remove_var(&mut r.ds, "LAYERDIR_RE");
     remove_var(&mut r.ds, "LAYERDIR");
+    bbfiles_dynamic(&mut r.ds, ws);
 
     // A kas project without a build directory: kas would write `MACHINE ??=` and
     // `DISTRO ??=` from its files into the `local.conf` it generates (kas 5.5 `libcmds.py`
@@ -1197,6 +1209,8 @@ fn config_pass(
             .target_notes
             .extend(target_notes);
     }
+    r.ds.set_included();
+    hash_server_note(&mut r.ds);
     Ok(r.ds)
 }
 
@@ -1285,6 +1299,7 @@ fn recipe_pass(
 
     let Some(ext) = variant else {
         r.finalize(&recipe_loc)?;
+        r.ds.set_included();
         return Ok(r.ds);
     };
     // Before BitBake's 139f61fe9 (release::ClassExtendOrder), multi_finalize runs the
@@ -1334,6 +1349,7 @@ fn recipe_pass(
     r.ds = safe;
     r.extend_variant(ext, &base_pn, &recipe_loc, order, order_note, had_deferred)?;
     r.finalize(&recipe_loc)?;
+    r.ds.set_included();
     // The name comes from OE-core's naming (eval::variant); the variant's PN is what its
     // class made of it.
     if let Some(name) = ext.variant_name(&base_pn) {
@@ -2285,6 +2301,114 @@ fn put_keep(ds: &mut DataStore, name: &str, text: &str, src: Vec<u64>) {
     ds.ovr_cache = OnceLock::new();
 }
 
+/// `BB_HASHSERVE = "auto"`: when BitBake starts it starts a hash equivalence server and stores
+/// its address in the parsed configuration (`cooker.py` `handlePRServ`). `auto` is what the
+/// metadata says, so it stays, with a note.
+fn hash_server_note(ds: &mut DataStore) {
+    const NAME: &str = "BB_HASHSERVE";
+    if ds.value(NAME).is_some_and(|v| v.text == "auto") {
+        Arc::make_mut(&mut ds.notes)
+            .var_notes
+            .entry(NAME.to_string())
+            .or_default()
+            .push(
+                "note: when BitBake runs it starts a hash equivalence server and replaces \"auto\" with its address (unix://${TOPDIR}/hashserve.sock)"
+                    .to_string(),
+            );
+    }
+}
+
+/// `BBFILES_DYNAMIC`, read once every `layer.conf` is parsed (`cookerdata.py`
+/// `parseConfigurationFiles`): `data.appendVar("BBFILES", " " + glob)` for each word
+/// `<collection>:<glob>` whose collection is in `BBFILE_COLLECTIONS` (`!`: is not). When
+/// either value is not certain, neither is `BBFILES`.
+fn bbfiles_dynamic(ds: &mut DataStore, ws: &Workspace) {
+    const DYNAMIC: &str = "BBFILES_DYNAMIC";
+    let Some(dynamic) = ds.value(DYNAMIC).filter(|v| !v.text.trim().is_empty()) else {
+        return;
+    };
+    let collections = ds.value("BBFILE_COLLECTIONS").unwrap_or_default();
+    let mut unsure = Vec::new();
+    // A `${...}` left in a glob is expanded when `BBFILES` is read; in the name it decides.
+    if dynamic.unevaluated_python
+        || pwords::words(&dynamic.text)
+            .iter()
+            .any(|w| w.split(':').next().is_some_and(|c| c.contains("${")))
+    {
+        unsure.push(DYNAMIC.to_string());
+    }
+    if collections.unevaluated_python || !collections.unresolved.is_empty() {
+        unsure.push("BBFILE_COLLECTIONS".to_string());
+    }
+    if !unsure.is_empty() {
+        Arc::make_mut(&mut ds.notes)
+            .unresolved_vars
+            .entry("BBFILES".to_string())
+            .or_default()
+            .extend(unsure);
+        ds.ovr_cache = OnceLock::new();
+        return;
+    }
+    // The statements that gave the words, `${LAYERDIR}` as in `expandVarref`.
+    let from: Vec<(Loc, String)> = ds
+        .history(DYNAMIC)
+        .into_iter()
+        .filter(|(_, st)| *st == OpStatus::Applied)
+        .map(|(op, _)| {
+            let dir = ws
+                .layer(&op.loc.layer)
+                .map(|l| l.written.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (op.loc, op.value.replace("${LAYERDIR}", &dir))
+        })
+        .collect();
+    let present: HashSet<&str> = pwords::words(&collections.text).into_iter().collect();
+    // One operation for each run of words of one statement.
+    let mut runs: Vec<(Loc, String)> = Vec::new();
+    for word in pwords::words(&dynamic.text) {
+        // Without `:`, discovery has failed with BitBake's message.
+        let Some((name, glob)) = word.split_once(':') else {
+            continue;
+        };
+        let (name, invert) = match name.strip_prefix('!') {
+            Some(n) => (n, true),
+            None => (name, false),
+        };
+        if present.contains(name) == invert {
+            continue;
+        }
+        let Some((loc, _)) = from
+            .iter()
+            .find(|(_, t)| pwords::words(t).contains(&word))
+            .or_else(|| from.last())
+        else {
+            continue;
+        };
+        match runs.last_mut() {
+            Some((l, text)) if l == loc => {
+                text.push(' ');
+                text.push_str(glob);
+            }
+            _ => runs.push((loc.clone(), format!(" {glob}"))),
+        }
+    }
+    for (loc, value) in runs {
+        ds.apply(VarOp {
+            var: VarRef {
+                base: "BBFILES".to_string(),
+                overrides: vec!["append".to_string()],
+                flag: None,
+                legacy_syntax: false,
+            },
+            op: AssignOp::Set,
+            value,
+            loc,
+            via: Vec::new(),
+            kind: OpKind::BbfilesDynamic,
+        });
+    }
+}
+
 fn put(ds: &mut DataStore, name: &str, text: &str) {
     put_keep(ds, name, text, Vec::new());
 }
@@ -2513,8 +2637,9 @@ impl<'a> Replay<'a> {
         pins: Vec<(&'static str, String)>,
     ) -> Replay<'a> {
         let mut ds = ds;
-        if ds.notes.build_host != ws.build_host {
-            Arc::make_mut(&mut ds.notes).build_host = ws.build_host.clone();
+        let host = ws.host();
+        if ds.notes.build_host != host {
+            Arc::make_mut(&mut ds.notes).build_host = host;
         }
         Replay {
             index,
@@ -2916,8 +3041,9 @@ impl<'a> Replay<'a> {
             return;
         }
         let line = format!(
-            "note: {} in the := at {loc} is the build host's, taken from sous-chef.toml [build_host] ({desc}), not read from any host",
-            used.join(" and ")
+            "note: {} in the := at {loc} is the build host's, taken from {} ({desc}), not read from any host",
+            used.join(" and "),
+            host.origin()
         );
         let notes = Arc::make_mut(&mut self.ds.notes);
         let e = notes
@@ -3165,6 +3291,7 @@ impl<'a> Replay<'a> {
             name,
             sets,
             opaque,
+            unseen: Vec::new(),
             returns_early: None,
             entries,
             early_returns: conds.early_returns,
@@ -4460,6 +4587,8 @@ impl Replay<'_> {
         self.nativesdk_anonymous_filter();
         // What the `def` functions anonymous python calls write by name.
         self.def_call_writes();
+        // What they may write besides.
+        self.unseen_writes();
         // Writes of anonymous python whose conditions are false here do not happen.
         self.resolve_anonymous_writes();
         // The writes of the verified functions the replay models, in the order BitBake
@@ -4585,6 +4714,71 @@ impl Replay<'_> {
         self.ds.ovr_cache = OnceLock::new();
     }
 
+    /// What each anonymous function may set under a name that is not recorded for it
+    /// ([`AnonPython::unseen`]).
+    fn unseen_writes(&mut self) {
+        let bodies: Vec<Option<String>> = self
+            .ds
+            .notes
+            .anonymous
+            .iter()
+            .map(|a| self.body_text(&a.loc))
+            .collect();
+        let source = PythonTexts {
+            replay: self,
+            modules: Default::default(),
+        };
+        let mut analysis = unseen::Analysis::new(&source);
+        let mut found: Vec<(BTreeSet<String>, Vec<Unseen>)> = Vec::new();
+        for (a, body) in self.ds.notes.anonymous.iter().zip(&bodies) {
+            let Some(body) = body else {
+                let u = Unseen {
+                    prefix: None,
+                    why: "code that could not be read".into(),
+                };
+                found.push((BTreeSet::new(), vec![u]));
+                continue;
+            };
+            // A name with a part that is not known starts with what comes before it.
+            let expand = |p: &str| {
+                let t = self.ds.expand(p).text;
+                t.split("${").next().unwrap_or_default().to_string()
+            };
+            let bases: BTreeSet<&str> = a.entries.iter().map(|(e, _)| base_of(e)).collect();
+            let (names, mut out) = analysis.function(body);
+            // Set by name in a function further down: flagged like its own writes.
+            let more: BTreeSet<String> = names
+                .iter()
+                .map(|n| base_of(&self.ds.expand(n).text).to_string())
+                .filter(|b| !bases.contains(b.as_str()))
+                .collect();
+            for u in &mut out {
+                u.prefix = u
+                    .prefix
+                    .take()
+                    .map(|p| expand(&p))
+                    .filter(|p| !p.is_empty());
+            }
+            // `'FILES:' + pkg` is recorded as a write of `FILES`.
+            out.retain(|u| {
+                u.prefix
+                    .as_deref()
+                    .is_none_or(|p| !p.contains(':') || !bases.contains(base_of(p)))
+            });
+            found.push((more, out));
+        }
+        let notes = Arc::make_mut(&mut self.ds.notes);
+        for (a, (names, unseen)) in notes.anonymous.iter_mut().zip(found) {
+            a.unseen = unseen;
+            for b in names {
+                a.entries.push((b.clone(), None));
+                a.sets.push(b.clone());
+                notes.python_vars.insert(b);
+            }
+        }
+        self.ds.ovr_cache = OnceLock::new();
+    }
+
     /// The anonymous functions with a model ([`anonmodel`]), in order. Each runs on a copy of
     /// the datastore where only the names earlier functions may still write count as
     /// written by python (a later function cannot change what an earlier one reads); its
@@ -4634,9 +4828,9 @@ impl Replay<'_> {
             let loc = self.ds.notes.anonymous[i].loc.clone();
             let applied = match result {
                 Ok(writes) => {
-                    let mut names: BTreeSet<String> = BTreeSet::new();
+                    // Each is an operation of the history (`anon-python`, with this place),
+                    // which is how an answer shows it.
                     for w in writes {
-                        names.insert(base_of(write_name(&w)).to_string());
                         self.apply_model_write(w, &loc);
                     }
                     let notes = Arc::make_mut(&mut self.ds.notes);
@@ -4656,26 +4850,6 @@ impl Replay<'_> {
                     for c in &covered {
                         if !still.contains(c) && !notes.fixed_python_vars.contains(c) {
                             notes.python_vars.remove(c);
-                        }
-                    }
-                    covered.sort();
-                    covered.dedup();
-                    let what = if names.is_empty() {
-                        "it writes nothing here".to_string()
-                    } else {
-                        format!(
-                            "its writes to {} are reproduced",
-                            names.into_iter().collect::<Vec<_>>().join(", ")
-                        )
-                    };
-                    for c in &covered {
-                        let line = format!(
-                            "note: anonymous python at {loc} is OE-core's verified text ({}), whose writes sous-chef reproduces: {what}",
-                            model.name()
-                        );
-                        let e = notes.var_notes.entry(base_of(c).to_string()).or_default();
-                        if !e.contains(&line) {
-                            e.push(line);
                         }
                     }
                     Applied::Done
@@ -5942,15 +6116,6 @@ fn multilib_provides_filter(body: &str) -> bool {
         && sets_provides_filter(body, "variant, prefixes, d")
 }
 
-/// The variable a model's write changes.
-fn write_name(w: &anonmodel::Write) -> &str {
-    match w {
-        anonmodel::Write::Append(n, _)
-        | anonmodel::Write::Set(n, _)
-        | anonmodel::Write::SetFlag(n, _, _) => n,
-    }
-}
-
 /// The names `body` calls as plain functions (`f(`, not a method `x.f(`, not a `def f(`).
 fn called_names(body: &str) -> BTreeSet<String> {
     static CALL: LazyLock<Option<Regex>> =
@@ -6105,6 +6270,48 @@ fn assigned_prefix(body: &str, name: &str) -> Option<String> {
         return None;
     }
     prefix.filter(|p| !p.is_empty())
+}
+
+/// The texts [`unseen`] follows calls into.
+struct PythonTexts<'a, 'b> {
+    replay: &'a Replay<'b>,
+    modules: std::cell::RefCell<HashMap<String, Vec<Arc<str>>>>,
+}
+
+impl unseen::Source for PythonTexts<'_, '_> {
+    fn metadata_def(&self, name: &str) -> Option<String> {
+        self.replay
+            .body_text(self.replay.ds.notes.def_locs.get(name)?)
+    }
+
+    fn modules(&self, module: &str) -> Vec<Arc<str>> {
+        if let Some(t) = self.modules.borrow().get(module) {
+            return t.clone();
+        }
+        let rel = format!("lib/{}.py", module.replace('.', "/"));
+        let ws = self.replay.ws;
+        let texts: Vec<Arc<str>> = ws
+            .layers
+            .iter()
+            .map(|l| l.root.join(&rel))
+            .filter(|p| p.is_file())
+            .filter_map(|p| fs::read_to_string(ws.confine(&p).ok()?).ok())
+            .map(Arc::from)
+            .collect();
+        self.modules
+            .borrow_mut()
+            .insert(module.to_string(), texts.clone());
+        texts
+    }
+
+    fn words(&self, var: &str) -> Option<Vec<String>> {
+        let ds = &self.replay.ds;
+        match ds.value(var) {
+            None => ds.unset_doubt(var).is_none().then(Vec::new),
+            Some(v) => (!v.unevaluated_python && v.unresolved.is_empty())
+                .then(|| v.text.split_whitespace().map(str::to_string).collect()),
+        }
+    }
 }
 
 /// `(module, function)` of the calls `<module>.<function>(..., d, ...)` of a python body, with

@@ -867,6 +867,9 @@ impl Env for Frame<'_> {
     fn host(&mut self, read: HostRead) -> Result<String, Stop> {
         self.outer.host(read)
     }
+    fn included(&mut self, needle: &str) -> Result<bool, Stop> {
+        self.outer.included(needle)
+    }
     fn class_def(&mut self, name: &str) -> Result<PyDef, Stop> {
         self.outer.class_def(name)
     }

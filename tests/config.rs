@@ -120,6 +120,7 @@ max_age_days = 7
             build_host: sous_chef::config::BuildHost {
                 arch: Some("aarch64".into()),
                 os: Some("linux".into()),
+                logs: None,
             },
             bitbake: sous_chef::config::BitbakeConfig {
                 enabled: false,
