@@ -119,6 +119,11 @@ fn a_value_that_is_wrong_is_flagged_or_warned_about() {
                         {
                             continue;
                         }
+                        // `BB_HASHSERVE`: a note says what BitBake puts there when it runs.
+                        let said = ds.replay().var_notes.get(n.as_str());
+                        if said.is_some_and(|l| l.iter().any(|l| l.contains("when BitBake runs"))) {
+                            continue;
+                        }
                         let row = (r.clone(), n.to_string(), norm(theirs), norm(&ours.text));
                         if unseen.iter().any(|(_, u)| u.prefix.is_none()) {
                             warned.lock().unwrap().push(row);
@@ -130,15 +135,7 @@ fn a_value_that_is_wrong_is_flagged_or_warned_about() {
             });
         }
     });
-    // Values of the machine BitBake ran on and of its server, not of the metadata.
-    const KNOWN: &[&str] = &["BB_HASHSERVE", "DEVSHELL", "HOSTTOOLS"];
-    let wrong: Vec<_> = silent
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(_, n, _, _)| !KNOWN.contains(&n.as_str()))
-        .cloned()
-        .collect();
+    let wrong = silent.lock().unwrap().clone();
     let count = |rows: &Mutex<Vec<(String, String, String, String)>>| {
         let mut m: BTreeMap<String, (usize, String)> = BTreeMap::new();
         for (r, n, t, o) in rows.lock().unwrap().iter() {

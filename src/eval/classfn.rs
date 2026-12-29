@@ -143,6 +143,33 @@ impl DataStore {
         }
     }
 
+    /// `needle in d.getVar("BBINCLUDED")`. BitBake sets `BBINCLUDED` to the paths of the
+    /// files it read or looked for, once the configuration is parsed and again when a recipe
+    /// is finalised (`cookerdata.py`, `ast.finalize`): while a recipe is parsed it holds the
+    /// configuration's ([`ReplayNotes::included`]). Certain for `<name>.bbclass`: such a path is there when
+    /// a file of that name was read, and not when no class reference is in doubt (BitBake
+    /// stops on a class it looks for in vain). `None` otherwise.
+    pub fn included_certain(&self, needle: &str) -> Option<bool> {
+        let klass = needle.strip_suffix(".bbclass")?;
+        if klass.is_empty() || klass.contains('/') {
+            return None;
+        }
+        self.inherits_class_certain(klass)?;
+        Some(self.files().iter().take(self.notes.included).any(|v| {
+            v.loc
+                .path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().contains(needle))
+        }))
+    }
+
+    /// BitBake's `setVar("BBINCLUDED", ...)`: every file read so far.
+    pub(crate) fn set_included(&mut self) {
+        let n = self.files().len();
+        std::sync::Arc::make_mut(&mut self.notes).included = n;
+        self.ovr_cache = std::sync::OnceLock::new();
+    }
+
     /// `bb.data.inherits_class(klass, d)` (BitBake 2.18 `lib/bb/data.py`; the same in 2.0
     /// and 2.8): whether a path in `__inherit_cache` ends with `/<klass>.bbclass`. `None`
     /// when the answer is not certain: a reference that could have inherited a class was

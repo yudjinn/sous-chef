@@ -126,6 +126,11 @@ pub struct ReplayNotes {
     /// `BB_RECIPE_VIRTUAL_PROVIDERS` rewrite of `DEPENDS`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub var_notes: BTreeMap<String, Vec<String>>,
+    /// How many of the files read are in `BBINCLUDED` now. BitBake sets it when the
+    /// configuration is parsed and again when a recipe is finalised, so while a recipe is
+    /// parsed it holds the configuration's files, and none before.
+    #[serde(skip)]
+    pub(crate) included: usize,
     /// The build host (`Workspace::host`): what python's
     /// `os.uname()[4]` / `os.uname()[0].lower()` evaluate to; empty: not known.
     #[serde(skip_serializing_if = "crate::config::BuildHost::is_empty")]
@@ -1204,6 +1209,8 @@ fn config_pass(
             .target_notes
             .extend(target_notes);
     }
+    r.ds.set_included();
+    hash_server_note(&mut r.ds);
     Ok(r.ds)
 }
 
@@ -1292,6 +1299,7 @@ fn recipe_pass(
 
     let Some(ext) = variant else {
         r.finalize(&recipe_loc)?;
+        r.ds.set_included();
         return Ok(r.ds);
     };
     // Before BitBake's 139f61fe9 (release::ClassExtendOrder), multi_finalize runs the
@@ -1341,6 +1349,7 @@ fn recipe_pass(
     r.ds = safe;
     r.extend_variant(ext, &base_pn, &recipe_loc, order, order_note, had_deferred)?;
     r.finalize(&recipe_loc)?;
+    r.ds.set_included();
     // The name comes from OE-core's naming (eval::variant); the variant's PN is what its
     // class made of it.
     if let Some(name) = ext.variant_name(&base_pn) {
@@ -2290,6 +2299,23 @@ fn put_keep(ds: &mut DataStore, name: &str, text: &str, src: Vec<u64>) {
         src,
     });
     ds.ovr_cache = OnceLock::new();
+}
+
+/// `BB_HASHSERVE = "auto"`: when BitBake starts it starts a hash equivalence server and stores
+/// its address in the parsed configuration (`cooker.py` `handlePRServ`). `auto` is what the
+/// metadata says, so it stays, with a note.
+fn hash_server_note(ds: &mut DataStore) {
+    const NAME: &str = "BB_HASHSERVE";
+    if ds.value(NAME).is_some_and(|v| v.text == "auto") {
+        Arc::make_mut(&mut ds.notes)
+            .var_notes
+            .entry(NAME.to_string())
+            .or_default()
+            .push(
+                "note: when BitBake runs it starts a hash equivalence server and replaces \"auto\" with its address (unix://${TOPDIR}/hashserve.sock)"
+                    .to_string(),
+            );
+    }
 }
 
 /// `BBFILES_DYNAMIC`, read once every `layer.conf` is parsed (`cookerdata.py`

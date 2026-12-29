@@ -36,6 +36,7 @@ use super::datastore::{Keyword, Piece, base_of, split_keyword};
 use super::expand::{Expander, PyEvent, Source, has_python};
 use super::{DataStore, OpStatus, Value, VarOp};
 use crate::parse::words;
+use crate::types::AssignOp;
 
 /// Nesting limit for variant-of-variant recursion (each level is a strictly longer name in
 /// normal data; the limit guards against odd renames).
@@ -169,6 +170,9 @@ impl Source for Eval<'_> {
         if ENV_PASSTHROUGH.contains(&name) {
             return Some("BitBake takes it from the environment when it is set there".into());
         }
+        if name == "BBINCLUDED" {
+            return Some("BitBake sets it to every file it read or looked for".into());
+        }
         if notes.incomplete_keys.iter().any(|k| key_could_be(k, name)) {
             return Some("a variable whose name could not be expanded may be it".into());
         }
@@ -211,6 +215,10 @@ impl Source for Eval<'_> {
 
     fn class_def(&self, name: &str) -> Result<super::pydef::PyDef, super::pyexpr::Stop> {
         self.ds.class_function(name)
+    }
+
+    fn included(&self, needle: &str) -> Option<bool> {
+        self.ds.included_certain(needle)
     }
 
     fn inherits_class(&self, klass: &str) -> Option<bool> {
@@ -269,6 +277,18 @@ fn key_may_rename_onto(key: &str, name: &str) -> bool {
 }
 
 impl Eval<'_> {
+    /// `name` is set here, but BitBake starts with the environment's value when it has one
+    /// (`data.inheritFromOS`, before any file), and nothing replaces that: `?=` and `??=` do
+    /// not apply to it, and appends add to it (`SHELL ?= "bash"`, `terminal.bbclass`).
+    /// `BBPATH` is reproduced (`replay::config_pass`).
+    fn env_may_set(&self, name: &str) -> bool {
+        name != "BBPATH"
+            && ENV_PASSTHROUGH.contains(&name)
+            && !self.ds.ops_for(name, None).iter().any(|(_, op)| {
+                op.var.overrides.is_empty() && matches!(op.op, AssignOp::Set | AssignOp::Immediate)
+            })
+    }
+
     /// The finalised value of `name`; `name` must already be entered on `exp`.
     fn finalise(&self, name: &str, exp: &mut Expander, trace: &mut Trace) -> Option<Value> {
         let c = self.compose(name, true, exp, trace, 0);
@@ -289,6 +309,9 @@ impl Eval<'_> {
             for u in us {
                 push_unique(&mut v.unresolved, u);
             }
+        }
+        if self.env_may_set(name) {
+            push_unique(&mut v.unresolved, name);
         }
         // A reference the replay could not follow (exactly) may read files that change it.
         if self
@@ -431,6 +454,14 @@ impl Eval<'_> {
                 out,
                 used(format!(
                     "{name} is set in a file reached through an include or inherit whose value is not certain"
+                )),
+            );
+        }
+        if self.env_may_set(name) {
+            push(
+                out,
+                used(format!(
+                    "BitBake takes {name} from the environment it is started in when it is set there"
                 )),
             );
         }

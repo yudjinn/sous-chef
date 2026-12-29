@@ -680,7 +680,7 @@ impl DataStore {
 
     /// Recorded assignments for `name` (see [`DataStore::history`]): non-flag ones when
     /// `flag` is `None`, else those on exactly `name[flag]`.
-    fn ops_for(&self, name: &str, flag: Option<&str>) -> Vec<(u64, VarOp)> {
+    pub(crate) fn ops_for(&self, name: &str, flag: Option<&str>) -> Vec<(u64, VarOp)> {
         let Some(evs) = self.events.get(base_of(name)) else {
             return Vec::new();
         };

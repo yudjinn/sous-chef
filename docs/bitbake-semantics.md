@@ -659,8 +659,28 @@ text does not give (`AnonPython::unseen`): it follows the datastore `d` through 
 Checked by `tests/unseen_live.rs` on every variable of the `bitbake -e` output of the survey's 362
 recipes (732,411 values, OE-core and meta-openembedded on Wrynose): no value that differs because
 of python is without a flag or a warning. 348 of the recipes have no write that may be any name;
-before, each had 6 to 14 functions under the warning. What differs without one is of the host
-(`DEVSHELL`, `BB_HASHSERVE`, `HOSTTOOLS`).
+before, each had 6 to 14 functions under the warning. No other value differs without a flag, a
+warning or a note either (the next section).
+
+### What BitBake itself puts in the datastore
+
+Three values were wrong without a flag because no statement of the layers shows them
+(BitBake 2.18.0):
+
+- **From the environment** (`lib/bb/data.py` `inheritFromOS`, before any file is read): the
+  variables of `preserved_envvars`. A `?=` or `??=` does not apply when the environment has the
+  variable, so with no `=` or `:=` of it the value is uncertain, and so is what is built from it:
+  `SHELL ?= "bash"` (`terminal.bbclass`), `DEVSHELL = "${SHELL}"`. `BBPATH` is reproduced.
+- **`BBINCLUDED`** (`lib/bb/cookerdata.py`, `lib/bb/parse/ast.py` `finalize`): the paths of all
+  files read or looked for, set when the configuration is parsed and again when a recipe is
+  finalised. `HOSTTOOLS` asks whether `testimage.bbclass` or `testsdk.bbclass` is in it.
+  sous-chef does not know the whole text (the files looked for in vain are in it too), but
+  answers `"<name>.bbclass" in d.getVar("BBINCLUDED")` from the files it read
+  (`DataStore::included_certain`), when no class reference is in doubt: while a recipe is
+  parsed (`:=`), from the configuration's files only, as BitBake does.
+  Every other use stays uncertain.
+- **`BB_HASHSERVE`** (`lib/bb/cooker.py` `handlePRServ`): `auto` becomes the address of the
+  server BitBake starts, `unix://${TOPDIR}/hashserve.sock`. The value stays `auto`, with a note.
 
 ### Anonymous python reproduced exactly (acc-anon-models)
 

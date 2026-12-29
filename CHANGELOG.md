@@ -29,6 +29,11 @@ change tool arguments, output formats and configuration keys.
 
 - `BBFILES` holds the globs that active `BBFILES_DYNAMIC` entries add, with the statement each is
   from. They were missing without a warning.
+- `HOSTTOOLS` has the tools OE-core adds for recipes that inherit `testsdk` or `testimage`: python
+  that looks for a class in `BBINCLUDED` read it as empty.
+- `SHELL` and what is built from it (`DEVSHELL`) are marked uncertain: BitBake takes it, like the
+  other variables of its environment, from there before a `?=` applies. `BB_HASHSERVE = "auto"`
+  has a note that BitBake replaces it with the address of the server it starts.
 - A variable that a function sets by name more than one python module away is marked uncertain.
 
 ## [0.2.0] - 2026-12-29
