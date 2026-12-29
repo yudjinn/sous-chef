@@ -7,6 +7,11 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+Shorter answers with fewer needless warnings, native values that are certain once a build has
+run, and fixes for values that were wrong without a warning (see Fixed).
+
 ### Added
 
 - Without `[build_host]` in `sous-chef.toml`, the build host's `arch` and `os` come from the
@@ -209,6 +214,7 @@ positives found, 13 fixed before this release. `override/remove-in-recipe` is in
 default because every sampled finding of it was correct but unhelpful on upstream layers;
 `"override/remove-in-recipe" = "warning"` under `[lint.severity]` makes it a warning.
 
-[Unreleased]: https://github.com/yudjinn/sous-chef/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yudjinn/sous-chef/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/yudjinn/sous-chef/releases/tag/v0.2.1
 [0.2.0]: https://github.com/yudjinn/sous-chef/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yudjinn/sous-chef/releases/tag/v0.1.0

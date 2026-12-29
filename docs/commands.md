@@ -560,7 +560,7 @@ surprises you.
 ```console
 $ sous-chef status
 field                value
-version              0.2.0
+version              0.2.1
 state                ready
 release              wrynose (LAYERSERIES_CORENAMES)
 layers               13
