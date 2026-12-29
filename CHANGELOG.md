@@ -7,6 +7,13 @@ change tool arguments, output formats and configuration keys.
 
 ## [Unreleased]
 
+### Added
+
+- Without `[build_host]` in `sous-chef.toml`, the build host's `arch` and `os` come from the
+  console logs of earlier builds in the build directory, so native and nativesdk values are
+  certain without configuration once a build has run there. Notes and `status` say where the
+  values are from. Logs that name different hosts are not used.
+
 ### Changed
 
 - Answers say less around the value. The warning about anonymous python is given only when a

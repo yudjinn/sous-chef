@@ -461,8 +461,8 @@ Not evaluated: `oe.utils.set_intersect` (it returns `" ".join(val1 & val2)`, a s
 several strings in python's hash order: COMBINED_FEATURES stays flagged), and every other
 function. Those that read the host or the filesystem must never be evaluated statically:
 `os.uname()` (`BUILD_ARCH`, `BUILD_OS`: only `os.uname()[4]` and `os.uname()[0].lower()`,
-and only from `sous-chef.toml [build_host]`, never from the host sous-chef runs on, see
-"The build host from `sous-chef.toml`"), `oe.utils.cpu_count()` (`PARALLEL_MAKE`,
+and only from `sous-chef.toml [build_host]` or an earlier build's log, never from the host
+sous-chef runs on, see "The build host from `sous-chef.toml`"), `oe.utils.cpu_count()` (`PARALLEL_MAKE`,
 `BB_NUMBER_THREADS`), `os.getpid()`, `time.strftime(...)`, `bb.utils.which(...)` (searches
 `PATH` on disk), `oe.utils.read_file(...)`, `get_perl_version(d)` and the other functions
 that open files of the sysroot or the kernel build directory, `bb.fetch.get_checksum_file_list`,
@@ -541,7 +541,7 @@ only for something that can still change it; what follows **cannot**, and does n
   variant may be wrong: flagged, with the cause "which override variant ... depends on
   OVERRIDES entries that are not known statically (`<entry>`)". On yocto-kiss this is
   every native and nativesdk target (`BUILD_ARCH` is `os.uname()`) unless
-  `[build_host]` gives it.
+  `[build_host]` or a build's log gives it.
 - **python in a flag only** (`X[doc] = "${@...}"`): flags are not `_content`.
 
 What does flag: python left in the text (own or of a referenced value); a `:remove` whose
@@ -884,6 +884,20 @@ in all three, for acc-unfollowed (`kiss-image` `DEPENDS` was wrong and unflagged
   `BUILD_OS`) no value became certain and different; flagged values went from 30 / 37 / 64
   to 7 / 17 / 42 (Wrynose / Scarthgap / Kirkstone). A wrong `[build_host]` makes these
   values certain and wrong: it must be what the BitBake host reports.
+- **The build host from a build's log**. With no `[build_host]`, the values come from the
+  console logs BitBake left in the build directory. BitBake writes one for each run to
+  `${LOG_DIR}/cooker/${MACHINE}/${DATETIME}.log` (`BB_CONSOLELOG`, `LOG_DIR` =
+  `${TMPDIR}/log`), and `base.bbclass` prints a `Build Configuration:` block with
+  `BUILDCFG_VARS`, which holds `BUILD_SYS`:
+  `${BUILD_ARCH}${BUILD_VENDOR}-${BUILD_OS}`, `BUILD_VENDOR = ""`. So `x86_64-linux` is
+  `os.uname()[4]` and `os.uname()[0].lower()` of the host that ran that build. A run that
+  only parses (`bitbake -p`, `bitbake -e`) prints no block and leaves an empty log. The 50
+  newest logs under `tmp` and `tmp-*` are read, 256 KiB of each. Nothing is taken when no log
+  has the block, when two logs name different hosts, when `BUILD_SYS` has more than two parts
+  (a `BUILD_VENDOR`), or when the logs are outside the build directory. Two limits: a
+  configuration that sets `BUILD_ARCH` or `BUILD_OS` itself shows its own value in the log,
+  not the host's; and a build directory moved to another host names the old one until a
+  build runs there. `[build_host]` corrects both. The log text was checked on Wrynose.
 
 - **A file the index does not hold**: the replay reads statements from the index, so an
   `include` / `require` / `inherit` of a file that exists on disk (inside the workspace)

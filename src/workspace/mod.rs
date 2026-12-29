@@ -1,5 +1,6 @@
 //! Workspace and layers. Contract: `docs/architecture.md` ("Workspace contract").
 
+pub mod buildlog;
 pub mod kas;
 pub mod layers;
 pub mod resolve;
@@ -27,8 +28,9 @@ pub struct Workspace {
     pub release: ReleaseInfo,
     /// The kas project, when this is one ([`kas::detect`]); `None` otherwise.
     pub kas: Option<kas::KasProject>,
-    /// `sous-chef.toml [build_host]`: the build host's `os.uname()` values the evaluator
-    /// uses; empty when not configured (those values stay unknown).
+    /// The build host's `os.uname()` values the evaluator uses: `sous-chef.toml
+    /// [build_host]`, else what an earlier build's logs say ([`buildlog::build_host`]);
+    /// empty when neither gives them (those values stay unknown).
     #[serde(skip_serializing_if = "BuildHost::is_empty")]
     pub build_host: BuildHost,
 }
@@ -234,12 +236,17 @@ impl Workspace {
             }
         }
         let release = release::detect(cfg.release.as_deref(), &corenames, &found)?;
+        // The configuration wins whole: with one value given, the other stays unknown.
+        let build_host = match &build_dir {
+            Some(b) if cfg.build_host.is_empty() => buildlog::build_host(b),
+            _ => cfg.build_host.clone(),
+        };
         Ok(Workspace {
             build_dir,
             layers: found,
             release,
             kas,
-            build_host: cfg.build_host.clone(),
+            build_host,
         })
     }
 

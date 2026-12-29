@@ -45,6 +45,7 @@ fn a_value_that_is_wrong_is_flagged_or_warned_about() {
         build_host: BuildHost {
             arch: Some("x86_64".into()),
             os: Some("linux".into()),
+            logs: None,
         },
         ..Config::default()
     })

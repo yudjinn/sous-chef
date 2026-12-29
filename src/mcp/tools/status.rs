@@ -377,6 +377,7 @@ fn fill_workspace(report: &mut Report, ws: &Workspace) {
         report.build_dir = Some(b.display().to_string());
     }
     report.release = Some(ws.release.describe());
+    report.build_host = ws.build_host.clone();
     report.layers = ws
         .layers
         .iter()
@@ -477,10 +478,11 @@ fn build_host_row(b: &crate::config::BuildHost) -> String {
         .map(|(k, _)| k)
         .collect();
     match b.describe() {
-        None => "not set: os.uname() values (BUILD_ARCH, BUILD_OS and what is built from them, native and nativesdk OVERRIDES among them) stay uncertain; give [build_host] arch and os in sous-chef.toml".into(),
-        Some(d) if missing.is_empty() => format!("{d} (sous-chef.toml [build_host])"),
+        None => "not set: os.uname() values (BUILD_ARCH, BUILD_OS and what is built from them, native and nativesdk OVERRIDES among them) stay uncertain, and no build log here names the host; give [build_host] arch and os in sous-chef.toml".into(),
+        Some(d) if missing.is_empty() => format!("{d} ({})", b.origin()),
         Some(d) => format!(
-            "{d} (sous-chef.toml [build_host]); {} not set, its os.uname() value stays uncertain",
+            "{d} ({}); {} not set, its os.uname() value stays uncertain",
+            b.origin(),
             missing.join(", ")
         ),
     }

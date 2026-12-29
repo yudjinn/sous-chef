@@ -66,7 +66,9 @@ Common to every tool:
   `note: no MACHINE is set (...)`: machine-specific values are not applied.
 - **The build host** (since build-host) is not an argument: `sous-chef.toml [build_host]`
   (`arch`, `os`) gives what `os.uname()[4]` and `os.uname()[0].lower()` are on the machine
-  that runs BitBake, for every evaluation. Without it, `BUILD_ARCH`, `BUILD_OS` and every
+  that runs BitBake, for every evaluation; when it is not set, the console logs of earlier
+  builds in the build directory give them, and the notes below say `the build logs in
+  tmp/log/cooker` in place of `sous-chef.toml [build_host]`. With neither, `BUILD_ARCH`, `BUILD_OS` and every
   value built from them (native and nativesdk `OVERRIDES`, `WORKDIR`, `S`, ...) are flagged,
   the cause naming the key (`os.uname()[4] is the build host's, which sous-chef does not
   read; give [build_host] arch in sous-chef.toml`). With it, `var BUILD_ARCH` carries `note:
@@ -1512,10 +1514,11 @@ says to rerun the command. `status` shows the store's size and the limits.
 ### `status`
 No arguments. Workspace roots, the release (`release`, e.g. `wrynose (LAYERSERIES_CORENAMES)`),
 the build host (since build-host; `build_host`: `arch = "x86_64", os = "linux" (sous-chef.toml
-[build_host])`, a value not set named as uncertain, or `not set: os.uname() values
+[build_host])` or `(the build logs in tmp/log/cooker)`, a value not set named as uncertain, or `not set: os.uname() values
 (BUILD_ARCH, BUILD_OS and what is built from them, native and nativesdk OVERRIDES among
-them) stay uncertain; give [build_host] arch and os in sous-chef.toml`; JSON `build_host
-{arch, os}`, each left out when not set),
+them) stay uncertain, and no build log here names the host; give [build_host] arch and os in
+sous-chef.toml`; JSON `build_host {arch, os, logs}`, each left out when not set, `logs` the
+log directory when the values are from there),
 layer count, file counts by kind, index path and age, whether a build directory and a usable
 bitbake environment were found, and the running job if any (`job`, e.g.
 `job:1 task hello running 1s`), and the handle store (`handles`: how many handles it holds,

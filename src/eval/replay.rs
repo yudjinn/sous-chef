@@ -2922,8 +2922,9 @@ impl<'a> Replay<'a> {
             return;
         }
         let line = format!(
-            "note: {} in the := at {loc} is the build host's, taken from sous-chef.toml [build_host] ({desc}), not read from any host",
-            used.join(" and ")
+            "note: {} in the := at {loc} is the build host's, taken from {} ({desc}), not read from any host",
+            used.join(" and "),
+            host.origin()
         );
         let notes = Arc::make_mut(&mut self.ds.notes);
         let e = notes

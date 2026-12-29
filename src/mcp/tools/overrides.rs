@@ -102,7 +102,7 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
             what.join(" and ")
         ));
     }
-    for n in super::var::python_eval_notes(&ds.python_log("OVERRIDES")) {
+    for n in super::var::python_eval_notes(&ds.python_log("OVERRIDES"), &ds.notes.build_host) {
         t.note(&n.replacen("note: python", "note: OVERRIDES: python", 1));
     }
     if let Some(n) = unseen_warning(&ds, "OVERRIDES") {

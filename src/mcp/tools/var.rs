@@ -153,7 +153,7 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
         t.note(n);
     }
     if flag.is_none() && !ds.is_function(&lookup) {
-        for n in python_eval_notes(&ds.python_log(&lookup)) {
+        for n in python_eval_notes(&ds.python_log(&lookup), &ds.notes.build_host) {
             t.note(&n);
         }
         for n in uncertain_notes(&ds, &lookup) {
@@ -188,7 +188,10 @@ pub async fn run(ctx: &Ctx, args: Args) -> Result<String> {
 /// Notes on the inline python a value's expansion met (`DataStore::python_log`): one line
 /// naming what was evaluated statically, one naming the first expression left unevaluated
 /// because of what it reads (with the variable), at most.
-pub fn python_eval_notes(log: &eval::overrides::PythonLog) -> Vec<String> {
+pub fn python_eval_notes(
+    log: &eval::overrides::PythonLog,
+    build_host: &crate::config::BuildHost,
+) -> Vec<String> {
     fn list(events: &[&eval::expand::PyEvent]) -> String {
         let mut s: Vec<String> = events
             .iter()
@@ -202,16 +205,16 @@ pub fn python_eval_notes(log: &eval::overrides::PythonLog) -> Vec<String> {
     }
     let mut out = Vec::new();
     let done: Vec<_> = log.own.iter().filter(|e| e.evaluated).collect();
-    // `os.uname()` is evaluated only from `sous-chef.toml [build_host]`: say so.
+    // `os.uname()` is not read from the host sous-chef runs on: say where it is from.
     let host = log
         .own
         .iter()
         .chain(&log.overrides)
         .any(|e| e.evaluated && e.code.contains("os.uname("));
     let host = if host {
-        "; os.uname() from sous-chef.toml [build_host]"
+        format!("; os.uname() from {}", build_host.origin())
     } else {
-        ""
+        String::new()
     };
     if !done.is_empty() {
         out.push(format!(

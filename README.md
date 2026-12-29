@@ -150,7 +150,8 @@ multiconfig row without it:
 never been wrong in these comparisons. A flagged value says why (`note: uncertain: ...`:
 the python it did not run, the reference it could not follow, the anonymous function that
 may write it); for those, `var` with `authoritative: true` asks BitBake. Native and
-nativesdk variants become exact when `[build_host]` is set in `sous-chef.toml`: their
+nativesdk variants become exact when the build host is known (from an earlier build's logs,
+or `[build_host]` in `sous-chef.toml`): their
 `OVERRIDES` hold values BitBake takes from the build host (`os.uname()`), and without the
 setting the flagged values were 30, 37 and 64 (Wrynose, Scarthgap, Kirkstone) instead of 7,
 17 and 42, with no value certain and wrong either way. The Wrynose gaps are paths BitBake spells through
@@ -573,7 +574,7 @@ init_script = "poky/oe-init-build-env"  # sourced before any bitbake command; de
 release = "scarthgap"                 # default: detected from the core layer
 kas = ["kas/base.yml", "kas/board.yml"]  # a kas project's files, in kas's order; default: detected
 
-[build_host]                          # the machine that runs BitBake; default: not set
+[build_host]                          # the machine that runs BitBake; default: from an earlier build's logs
 arch = "x86_64"                       # `uname -m` there (os.uname()[4], BUILD_ARCH)
 os = "linux"                          # `uname -s` there, lowered (BUILD_OS)
 
@@ -616,11 +617,13 @@ sous-chef's temporary directory to it, moving the whole build there. `MACHINE`, 
 `[build_host]` gives what BitBake reads from the host it runs on at parse time
 (`BUILD_ARCH := "${@os.uname()[4]}"`, `BUILD_OS := "${@os.uname()[0].lower()}"` in
 OE-core's `bitbake.conf`). sous-chef never reads them from its own host, which may not be
-the build host. Unset, those values and everything built from them (`BUILD_SYS`,
+the build host. When it is not set, they come from the console logs of earlier builds in the
+build directory (`tmp*/log/cooker`), if those name one host. If neither gives
+them, those values and everything built from them (`BUILD_SYS`,
 `SDKMACHINE`, and the `OVERRIDES`, `WORKDIR`, `S` and override decisions of every native
 and nativesdk recipe) are flagged uncertain; set, they are exact, and a wrong value makes
 them certain and wrong, so give what `uname -m` and `uname -s` print on the machine that
-runs BitBake. `status` shows the setting.
+runs BitBake. `status` shows the values and where they are from.
 
 ### Tools
 
