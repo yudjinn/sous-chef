@@ -12,7 +12,8 @@ change tool arguments, output formats and configuration keys.
 - Without `[build_host]` in `sous-chef.toml`, the build host's `arch` and `os` come from the
   console logs of earlier builds in the build directory, so native and nativesdk values are
   certain without configuration once a build has run there. Notes and `status` say where the
-  values are from. Logs that name different hosts are not used.
+  values are from. Logs that name different hosts are not used. A running server notices a build
+  that ends while it runs.
 
 ### Changed
 
@@ -26,6 +27,8 @@ change tool arguments, output formats and configuration keys.
 
 ### Fixed
 
+- `BBFILES` holds the globs that active `BBFILES_DYNAMIC` entries add, with the statement each is
+  from. They were missing without a warning.
 - A variable that a function sets by name more than one python module away is marked uncertain.
 
 ## [0.2.0] - 2026-12-29

@@ -377,7 +377,7 @@ fn fill_workspace(report: &mut Report, ws: &Workspace) {
         report.build_dir = Some(b.display().to_string());
     }
     report.release = Some(ws.release.describe());
-    report.build_host = ws.build_host.clone();
+    report.build_host = ws.host();
     report.layers = ws
         .layers
         .iter()

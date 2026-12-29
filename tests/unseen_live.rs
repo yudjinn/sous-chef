@@ -130,9 +130,8 @@ fn a_value_that_is_wrong_is_flagged_or_warned_about() {
             });
         }
     });
-    // Values of the machine BitBake ran on and of its server, not of the metadata; and
-    // `BBFILES`, to which BitBake adds what `BBFILES_DYNAMIC` selects.
-    const KNOWN: &[&str] = &["BBFILES", "BB_HASHSERVE", "DEVSHELL", "HOSTTOOLS"];
+    // Values of the machine BitBake ran on and of its server, not of the metadata.
+    const KNOWN: &[&str] = &["BB_HASHSERVE", "DEVSHELL", "HOSTTOOLS"];
     let wrong: Vec<_> = silent
         .lock()
         .unwrap()

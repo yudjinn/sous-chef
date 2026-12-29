@@ -334,3 +334,24 @@ fn an_earlier_build_gives_the_host() {
     assert_eq!(certain(&given, "BUILD_ARCH"), "x86_64");
     flagged(&given, "BUILD_OS");
 }
+
+/// A build that ends while the server runs counts from the next call on; a host once found
+/// stays.
+#[test]
+fn a_build_that_ends_later_is_found() {
+    let (_tmp, root) = host_ws();
+    let ws = Workspace::discover(&ws_config(&root)).unwrap();
+    assert!(ws.host().is_empty());
+    let logs = root.join("build/tmp/log/cooker/m");
+    std::fs::create_dir_all(&logs).unwrap();
+    let write = |name: &str, sys: &str| {
+        let text = format!("Build Configuration:\nBUILD_SYS            = \"{sys}\"\n\n");
+        std::fs::write(logs.join(name), text).unwrap();
+    };
+    write("1.log", "aarch64-linux");
+    ws.look_for_build_host();
+    assert_eq!(ws.host().arch.as_deref(), Some("aarch64"));
+    write("2.log", "x86_64-linux");
+    ws.look_for_build_host();
+    assert_eq!(ws.host().arch.as_deref(), Some("aarch64"));
+}

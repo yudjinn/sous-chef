@@ -660,8 +660,7 @@ Checked by `tests/unseen_live.rs` on every variable of the `bitbake -e` output o
 recipes (732,411 values, OE-core and meta-openembedded on Wrynose): no value that differs because
 of python is without a flag or a warning. 348 of the recipes have no write that may be any name;
 before, each had 6 to 14 functions under the warning. What differs without one is of the host
-(`DEVSHELL`, `BB_HASHSERVE`, `HOSTTOOLS`), and `BBFILES`, to which BitBake adds what
-`BBFILES_DYNAMIC` selects.
+(`DEVSHELL`, `BB_HASHSERVE`, `HOSTTOOLS`).
 
 ### Anonymous python reproduced exactly (acc-anon-models)
 
@@ -1324,6 +1323,12 @@ show=appends` and the audit report's layer-structure notes name it. The index ma
 `files.not_collected = 'dynamic'`; an active entry's files get `bbappend` edges, are
 evaluated with their recipe, linted, and `org/append-no-match` sees a dangling one.
 `layers show=appends` reads the index.
+The value of `BBFILES` itself: BitBake adds each active glob with `data.appendVar("BBFILES",
+" " + glob)`, a `:append`, so it stays behind what `local.conf` adds later. The replay does the
+same after the last `layer.conf` (`replay::bbfiles_dynamic`, `OpKind::BbfilesDynamic`, `op`
+`dynamic` in `var`'s history, at the `BBFILES_DYNAMIC` statement). When an entry's condition
+holds python or an unknown variable, or `BBFILE_COLLECTIONS` is not certain, nothing is added and
+`BBFILES` is marked uncertain because of it.
 
 **A `.bb` or `.bbappend` that no `BBFILES` glob matches** (BitBake 2.18.0 `lib/bb/cooker.py`): BitBake knows only the files `collect_bbfiles`
 returns; recipe names, providers (`bb.providers` over the parsed recipes) and
@@ -1597,7 +1602,7 @@ Checked against BitBake `master` 2026-11 (`lib/bb/cookerdata.py` `parseConfigura
   along `BBPATH` only, its includes followed as written. Then the classes
   `["base"] + INHERIT.split()`, **`base` first**, each through `BBHandler.inherit` with
   `__bbclasstype = "global"`. (Also done by BitBake and not reproduced: `LAYERSERIES_COMPAT_*`
-  and `LAYERSERIES_CORENAMES` are deleted and set again in sorted form; `BBFILES_DYNAMIC`;
+  and `LAYERSERIES_CORENAMES` are deleted and set again in sorted form;
   the duplicate-`BBPATH` check.)
 - **`FILE`.** ConfHandler sets `FILE` to every `.conf` it parses and restores the previous
   value afterwards if there was one. BBHandler sets it to every `.bb`, `.inc` and `.bbappend`

@@ -1683,9 +1683,10 @@ is not one word: give what `uname -m` prints on the host that runs BitBake ...`)
 `Workspace::build_host`; when it is empty and there is a build directory,
 `workspace::buildlog::build_host` reads the values from the console logs of earlier builds
 (bitbake-semantics.md, "The build host from a build's log") and sets `BuildHost::logs`, the
-log directory, which `origin` names in notes and `status` (not a `sous-chef.toml` key). The
-directory and not the file, so that a new build does not change `ConfigCache`'s key. A
-running server reads the logs once, when it starts; the replay copies that to `ReplayNotes::build_host`, and
+log directory, which `origin` names in notes and `status` (not a `sous-chef.toml` key). They
+are kept in `Workspace::logged_host`, and `Workspace::host` gives the values in use. A running
+server looks again before each tool call until it finds them
+(`Workspace::look_for_build_host`), so a build that ends meanwhile counts; the replay copies `host()` to `ReplayNotes::build_host`, and
 `expand::Source::host` (answered by `overrides::Eval`) gives it to `pyexpr::Env::host`:
 the subset parses exactly `os.uname()[4]` and `os.uname()[0].lower()`
 (`pyexpr::HostRead::{Arch, OsLower}`) and evaluates them from it, or stops with

@@ -561,6 +561,11 @@ pub fn op_snippet(ds: &DataStore, op: &VarOp) -> String {
             "{name} set by an event handler while finalising to \"{}\"",
             op.value
         )
+    } else if op.kind == OpKind::BbfilesDynamic {
+        format!(
+            "{name} given by BBFILES_DYNAMIC (its layer condition holds): \"{}\"",
+            op.value.trim()
+        )
     } else if is_function_op(ds, op) {
         format!("{name}() {{ ... }}")
     } else {

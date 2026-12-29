@@ -141,6 +141,7 @@ impl Shadow {
             release,
             kas: ws.kas.clone(),
             build_host: ws.build_host.clone(),
+            logged_host: ws.logged_host.clone(),
         };
         let mut index = Index::open_in(&top.join("cache"), &shadow)?;
         index.refresh(&shadow)?;

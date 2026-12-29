@@ -126,7 +126,7 @@ pub struct ReplayNotes {
     /// `BB_RECIPE_VIRTUAL_PROVIDERS` rewrite of `DEPENDS`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub var_notes: BTreeMap<String, Vec<String>>,
-    /// `sous-chef.toml [build_host]` (`Workspace::build_host`): what python's
+    /// The build host (`Workspace::host`): what python's
     /// `os.uname()[4]` / `os.uname()[0].lower()` evaluate to; empty: not known.
     #[serde(skip_serializing_if = "crate::config::BuildHost::is_empty")]
     pub build_host: crate::config::BuildHost,
@@ -882,7 +882,7 @@ fn cached_configuration(
         target.machine.clone(),
         target.distro.clone(),
         target.mc.clone(),
-        ws.build_host.clone(),
+        ws.host(),
     );
     if let Some(e) = cache.lock().get(&key)
         && e.fingerprint == files.fingerprint(e.ds.files())
@@ -1118,6 +1118,7 @@ fn config_pass(
     }
     remove_var(&mut r.ds, "LAYERDIR_RE");
     remove_var(&mut r.ds, "LAYERDIR");
+    bbfiles_dynamic(&mut r.ds, ws);
 
     // A kas project without a build directory: kas would write `MACHINE ??=` and
     // `DISTRO ??=` from its files into the `local.conf` it generates (kas 5.5 `libcmds.py`
@@ -2291,6 +2292,97 @@ fn put_keep(ds: &mut DataStore, name: &str, text: &str, src: Vec<u64>) {
     ds.ovr_cache = OnceLock::new();
 }
 
+/// `BBFILES_DYNAMIC`, read once every `layer.conf` is parsed (`cookerdata.py`
+/// `parseConfigurationFiles`): `data.appendVar("BBFILES", " " + glob)` for each word
+/// `<collection>:<glob>` whose collection is in `BBFILE_COLLECTIONS` (`!`: is not). When
+/// either value is not certain, neither is `BBFILES`.
+fn bbfiles_dynamic(ds: &mut DataStore, ws: &Workspace) {
+    const DYNAMIC: &str = "BBFILES_DYNAMIC";
+    let Some(dynamic) = ds.value(DYNAMIC).filter(|v| !v.text.trim().is_empty()) else {
+        return;
+    };
+    let collections = ds.value("BBFILE_COLLECTIONS").unwrap_or_default();
+    let mut unsure = Vec::new();
+    // A `${...}` left in a glob is expanded when `BBFILES` is read; in the name it decides.
+    if dynamic.unevaluated_python
+        || pwords::words(&dynamic.text)
+            .iter()
+            .any(|w| w.split(':').next().is_some_and(|c| c.contains("${")))
+    {
+        unsure.push(DYNAMIC.to_string());
+    }
+    if collections.unevaluated_python || !collections.unresolved.is_empty() {
+        unsure.push("BBFILE_COLLECTIONS".to_string());
+    }
+    if !unsure.is_empty() {
+        Arc::make_mut(&mut ds.notes)
+            .unresolved_vars
+            .entry("BBFILES".to_string())
+            .or_default()
+            .extend(unsure);
+        ds.ovr_cache = OnceLock::new();
+        return;
+    }
+    // The statements that gave the words, `${LAYERDIR}` as in `expandVarref`.
+    let from: Vec<(Loc, String)> = ds
+        .history(DYNAMIC)
+        .into_iter()
+        .filter(|(_, st)| *st == OpStatus::Applied)
+        .map(|(op, _)| {
+            let dir = ws
+                .layer(&op.loc.layer)
+                .map(|l| l.written.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (op.loc, op.value.replace("${LAYERDIR}", &dir))
+        })
+        .collect();
+    let present: HashSet<&str> = pwords::words(&collections.text).into_iter().collect();
+    // One operation for each run of words of one statement.
+    let mut runs: Vec<(Loc, String)> = Vec::new();
+    for word in pwords::words(&dynamic.text) {
+        // Without `:`, discovery has failed with BitBake's message.
+        let Some((name, glob)) = word.split_once(':') else {
+            continue;
+        };
+        let (name, invert) = match name.strip_prefix('!') {
+            Some(n) => (n, true),
+            None => (name, false),
+        };
+        if present.contains(name) == invert {
+            continue;
+        }
+        let Some((loc, _)) = from
+            .iter()
+            .find(|(_, t)| pwords::words(t).contains(&word))
+            .or_else(|| from.last())
+        else {
+            continue;
+        };
+        match runs.last_mut() {
+            Some((l, text)) if l == loc => {
+                text.push(' ');
+                text.push_str(glob);
+            }
+            _ => runs.push((loc.clone(), format!(" {glob}"))),
+        }
+    }
+    for (loc, value) in runs {
+        ds.apply(VarOp {
+            var: VarRef {
+                base: "BBFILES".to_string(),
+                overrides: vec!["append".to_string()],
+                flag: None,
+                legacy_syntax: false,
+            },
+            op: AssignOp::Set,
+            value,
+            loc,
+            via: Vec::new(),
+            kind: OpKind::BbfilesDynamic,
+        });
+    }
+}
+
 fn put(ds: &mut DataStore, name: &str, text: &str) {
     put_keep(ds, name, text, Vec::new());
 }
@@ -2519,8 +2611,9 @@ impl<'a> Replay<'a> {
         pins: Vec<(&'static str, String)>,
     ) -> Replay<'a> {
         let mut ds = ds;
-        if ds.notes.build_host != ws.build_host {
-            Arc::make_mut(&mut ds.notes).build_host = ws.build_host.clone();
+        let host = ws.host();
+        if ds.notes.build_host != host {
+            Arc::make_mut(&mut ds.notes).build_host = host;
         }
         Replay {
             index,
